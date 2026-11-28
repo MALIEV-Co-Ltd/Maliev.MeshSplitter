@@ -781,9 +781,13 @@ onMounted(() => {
 
 function resolveInitialLocale() {
   const queryLocale = new URLSearchParams(window.location.search).get('lang')
+  if (['en', 'th'].includes(queryLocale)) {
+    window.localStorage?.setItem('meshSplitterLocale', queryLocale)
+    return queryLocale
+  }
   const storedLocale = window.localStorage?.getItem('meshSplitterLocale')
   const browserLocale = navigator.language?.toLowerCase().startsWith('th') ? 'th' : 'en'
-  return ['en', 'th'].includes(queryLocale) ? queryLocale : ['en', 'th'].includes(storedLocale) ? storedLocale : browserLocale
+  return ['en', 'th'].includes(storedLocale) ? storedLocale : browserLocale
 }
 
 const theme = ref(resolveInitialTheme())
