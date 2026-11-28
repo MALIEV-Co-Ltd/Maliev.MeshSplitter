@@ -253,7 +253,15 @@ test.describe('public presentation', () => {
     await expect(page.locator('#pricing')).toContainText('Start free, then buy export credits only when needed.')
     await expect(page.locator('#pricing')).toContainText('Starter Credit Pack')
     await expect(page.locator('#pricing')).toContainText('Maker Credit Pack')
-    await expect(page.locator('#pricing')).toContainText('Best value')
+    await expect(page.locator('#pricing .price-plan')).toHaveCount(3)
+    for (const [handle, credits, amount] of [['starter', 10, '329'], ['maker', 30, '879'], ['studio', 100, '2,490']]) {
+      const plan = page.locator(`#pricing a[href$="/products/mesh-splitter-${handle}-credit-pack"]`)
+      await expect(plan.locator('h3')).toHaveText(`${credits} credits`)
+      await expect(plan.locator('.plan-price > span')).toContainText(amount)
+    }
+    await page.getByRole('link', { name: 'Watch the demo' }).click()
+    await expect(page).toHaveURL(/#demo$/)
+    await expect(page.locator('#demo video[controls]')).toBeVisible()
     await expect(page.locator('#pricing').evaluate((pricing) => {
       const workflow = document.querySelector('#how-it-works')
       return Boolean(workflow && pricing.compareDocumentPosition(workflow) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -272,9 +280,12 @@ test.describe('public presentation', () => {
     await page.goto('/tools/mesh-splitter?lang=th')
 
     await expect(page.getByText('แยกไฟล์ STL ขนาดใหญ่เป็นชิ้นงานพร้อมพิมพ์และมีป้ายกำกับ')).toBeVisible()
+    await expect(page.locator('.landing-shell')).toHaveAttribute('lang', 'th')
+    await expect(page.locator('#pricing .price-plan').first()).toHaveAttribute('href', /\/th\/products\/mesh-splitter-starter-credit-pack$/)
+    expect(await page.evaluate(() => localStorage.getItem('meshSplitterLocale'))).toBe('th')
     await expect(page.getByRole('link', { name: 'เปิด MeshSplitter' }).first()).toBeVisible()
     await expect(page.locator('#pricing')).toContainText('เริ่มใช้ฟรี แล้วซื้อเครดิตเมื่อจำเป็นต้องส่งออกเพิ่ม')
-    await expect(page.locator('#pricing')).toContainText('คุ้มที่สุด')
+    await expect(page.locator('#pricing .free-plan h3')).toHaveText('ส่งออก 3 ครั้ง')
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
   })
 
