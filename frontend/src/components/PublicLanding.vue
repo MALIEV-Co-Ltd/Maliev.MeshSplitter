@@ -67,6 +67,7 @@
         <video
           class="promo-video"
           :src="promoVideoUrl"
+          :poster="demoPosterUrl"
           muted
           playsinline
           controls
@@ -174,6 +175,7 @@ import { Sun as SunIcon, Moon as MoonIcon } from '@lucide/vue'
 import logoBlack from '../assets/logos/maliev-wordmark-black.svg'
 import logoWhite from '../assets/logos/maliev-wordmark-white.svg'
 import heroImageUrl from '../assets/mesh-splitter-hero.webp'
+import demoPosterUrl from '../assets/mesh-splitter-demo.webp'
 
 // Square promo video, hosted on Shopify's CDN (too large to bundle in the app).
 const promoVideoUrl = 'https://cdn.shopify.com/videos/c/o/v/98eb9a0da3d54a8cae7010bcf57fdb9e.mp4'

@@ -262,6 +262,7 @@ test.describe('public presentation', () => {
     await page.getByRole('link', { name: 'Watch the demo' }).click()
     await expect(page).toHaveURL(/#demo$/)
     await expect(page.locator('#demo video[controls]')).toBeVisible()
+    await expect(page.locator('#demo video')).toHaveAttribute('poster', /mesh-splitter-demo/)
     await expect(page.locator('#pricing').evaluate((pricing) => {
       const workflow = document.querySelector('#how-it-works')
       return Boolean(workflow && pricing.compareDocumentPosition(workflow) & Node.DOCUMENT_POSITION_FOLLOWING)
