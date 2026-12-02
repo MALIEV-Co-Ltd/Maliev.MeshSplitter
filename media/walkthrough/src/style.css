@@ -1,0 +1,203 @@
+@font-face {
+  font-family: FilmSans;
+  src: url('/public/NotoSans.ttf');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: FilmThai;
+  src: url('/public/NotoSansThai.ttf');
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+}
+.scene {
+  overflow: hidden;
+  color: #28232f;
+}
+.lilac {
+  background: #eee8f5;
+}
+.paper {
+  background: #faf9fc;
+}
+.ink {
+  background: #292330;
+  color: #fbf9fd;
+}
+.peach {
+  background: #f6e3d7;
+}
+header {
+  position: absolute;
+  left: 44px;
+  right: 44px;
+  top: 32px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 19px;
+}
+header img {
+  width: 111px;
+  height: auto;
+}
+header span {
+  font-size: 25px;
+  letter-spacing: -0.6px;
+  font-weight: 620;
+}
+.ink header img {
+  filter: invert(1);
+}
+.meter {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.meter i {
+  width: 31px;
+  height: 4px;
+  border-radius: 3px;
+  background: #a59bac77;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+.scene h1 {
+  position: absolute;
+  top: 92px;
+  left: 42px;
+  right: 35px;
+  font-size: 70px;
+  letter-spacing: -3.8px;
+  line-height: 1.12;
+  font-weight: 590;
+}
+.scene:lang(th) h1 {
+  font-size: 61px;
+  letter-spacing: 0;
+  line-height: 1.32;
+}
+.stage {
+  position: absolute;
+  overflow: hidden;
+}
+.hero-stage {
+  left: 82px;
+  right: 82px;
+  top: 196px;
+  bottom: 25px;
+  border-radius: 43% 43% 13% 13% / 36% 36% 15% 15%;
+}
+.model-window {
+  position: absolute;
+  left: 24px;
+  top: 213px;
+  width: 536px;
+  height: 520px;
+  background: #fff;
+  border-radius: 46% 42% 14% 14%;
+  overflow: hidden;
+}
+.fact {
+  position: absolute;
+  left: 535px;
+  right: 32px;
+  top: 260px;
+}
+.fact p,
+.export-copy p {
+  font-size: 26px;
+  line-height: 1.4;
+  opacity: 0.82;
+}
+.fact strong {
+  display: block;
+  margin-top: 8px;
+  font-weight: 620;
+  font-size: 37px;
+  letter-spacing: -1.3px;
+}
+.fact small {
+  font-size: 26px;
+}
+.interface {
+  display: block;
+  margin-top: 29px;
+  background: white;
+  border: 1px solid #d7cfdd;
+  border-radius: 12px;
+  width: 100%;
+  box-shadow: 0 16px 35px #2a1d3712;
+}
+.inspect-model {
+  top: 212px;
+  left: 22px;
+  width: 527px;
+  height: 527px;
+  border-radius: 44% 42% 15% 15%;
+}
+.detail {
+  left: 576px;
+  right: 34px;
+  top: 228px;
+}
+.detail strong {
+  font-size: 35px;
+}
+.parts {
+  margin-top: 18px;
+  width: 375px;
+}
+.print-stack {
+  position: absolute;
+  left: 56px;
+  top: 220px;
+  width: 393px;
+  box-shadow:
+    9px 9px 0 #fcf3eb,
+    11px 11px 0 #b4a6aa,
+    18px 18px 32px #47323524;
+  transform-origin: 44% 61%;
+}
+.print-stack img {
+  width: 100%;
+  display: block;
+}
+.export-copy {
+  position: absolute;
+  left: 512px;
+  right: 40px;
+  top: 252px;
+}
+.export-copy h2 {
+  font-size: 56px;
+  letter-spacing: -2.5px;
+  line-height: 1.09;
+  font-weight: 570;
+  margin: 14px 0 30px;
+}
+.scene:lang(th) .export-copy h2 {
+  font-size: 47px;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.rule {
+  height: 1px;
+  background: #b8a6ac;
+  margin-bottom: 23px;
+}
+.export-copy strong {
+  font-size: 27px;
+  font-weight: 560;
+}
+.export-copy code {
+  display: block;
+  font-size: 21px;
+  line-height: 1.4;
+  margin-top: 14px;
+  color: #625058;
+}

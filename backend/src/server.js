@@ -726,6 +726,7 @@ function contentType(filePath) {
   if (filePath.endsWith('.html')) return 'text/html; charset=utf-8'
   if (filePath.endsWith('.webm')) return 'video/webm'
   if (filePath.endsWith('.mp4')) return 'video/mp4'
+  if (filePath.endsWith('.vtt')) return 'text/vtt; charset=utf-8'
   if (filePath.endsWith('.webp')) return 'image/webp'
   if (filePath.endsWith('.svg')) return 'image/svg+xml'
   if (filePath.endsWith('.ico')) return 'image/x-icon'

@@ -279,6 +279,27 @@ test.describe('public presentation', () => {
     await expect(page.getByRole('link', { name: 'Launch MeshSplitter' }).first()).toHaveAttribute('href', '/tools/mesh-splitter/app')
   })
 
+  test('plays the walkthrough for the selected language and can seek to the exported package', async ({ page }) => {
+    await page.goto('/tools/mesh-splitter?lang=en')
+    const demo = page.locator('#demo video')
+    for (const locale of ['en', 'th']) {
+      if (locale === 'th') await page.getByRole('button', { name: 'ไทย', exact: true }).click()
+      await expect(demo).toHaveAttribute('poster', new RegExp('mesh-splitter-demo-' + locale))
+      await expect(demo.locator('source')).toHaveCount(2)
+      await expect(demo.locator('source').first()).toHaveAttribute('src', new RegExp('walkthrough-' + locale))
+      await demo.scrollIntoViewIfNeeded()
+      await demo.evaluate(video => video.play())
+      await expect.poll(() => demo.evaluate(video => video.duration)).toBeCloseTo(20, 1)
+      await demo.evaluate(video => {
+        video.textTracks[0].mode = 'hidden'
+        video.currentTime = 16
+      })
+      await expect.poll(() => demo.evaluate(video => video.textTracks[0].cues?.length)).toBe(4)
+      await expect.poll(() => demo.evaluate(video => video.currentTime)).toBeGreaterThan(16)
+      await demo.evaluate(video => video.pause())
+    }
+  })
+
   test('motion pauses across the page and workspace, and resumes on request', async ({ page }) => {
     await page.goto('/tools/mesh-splitter')
     const film = page.locator('.sample-stage video')
