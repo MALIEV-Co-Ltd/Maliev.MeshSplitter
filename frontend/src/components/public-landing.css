@@ -60,7 +60,7 @@
 .steps p, .inspect-layout p, .pricing-intro p { margin-top: 7px; color: var(--quiet); line-height: 1.6; max-width: 56ch; }
 .demo { margin: 0; min-width: 0; }
 .landing-shell :is(section[id], figure[id]) { scroll-margin-top: 86px; }
-.demo video { width: 100%; aspect-ratio: 1; background: #221e28; border-radius: 22px; display: block; }
+.demo video { width: 100%; height: auto; aspect-ratio: 5 / 4; background: #221e28; border-radius: 22px; display: block; }
 .demo figcaption { margin-top: 10px; display: flex; justify-content: space-between; color: var(--quiet); font-size: .86rem; }
 .demo figcaption span, .plan-price { font-variant-numeric: tabular-nums; }
 .inspection { background: var(--wash); }

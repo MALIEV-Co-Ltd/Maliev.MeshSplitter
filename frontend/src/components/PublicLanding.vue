@@ -41,7 +41,7 @@
       <div>
         <MotionStudy phase="cut" :running="running" />
         <h2>{{ copy.workflowTitle }}</h2>
-        <ol class="steps">
+        <ol id="walkthrough-steps" class="steps">
           <li v-for="(step, i) in copy.steps" :key="i">
             <h3>{{ step[0] }}</h3>
             <p>{{ step[1] }}</p>
@@ -49,8 +49,13 @@
         </ol>
       </div>
       <figure id="demo" class="demo">
-        <video :src="promoVideoUrl" :poster="demoPosterUrl" muted playsinline controls preload="none" :aria-label="copy.demo"></video>
-        <figcaption>{{ copy.demo }} <span>0:43</span></figcaption>
+        <video :key="locale" :poster="demo.poster" width="1000" height="800" muted playsinline controls preload="none"
+          :aria-label="copy.demo" aria-describedby="walkthrough-steps">
+          <source :src="demo.webm" type="video/webm" />
+          <source :src="demo.mp4" type="video/mp4" />
+          <track kind="captions" :src="demo.captions" :srclang="locale" :label="locale === 'th' ? 'ไทย' : 'English'" />
+        </video>
+        <figcaption>{{ copy.demo }} <span>0:20</span></figcaption>
       </figure>
     </section>
 
@@ -109,10 +114,19 @@ import MotionButton from './MotionButton.vue'
 import MotionStudy from './MotionStudy.vue'
 import TrefoilStudy from './TrefoilStudy.vue'
 import workspaceImage from '../assets/mesh-splitter-workspace.webp'
-import demoPosterUrl from '../assets/mesh-splitter-demo.webp'
+import demoEnPoster from '../assets/mesh-splitter-demo-en.webp'
+import demoThPoster from '../assets/mesh-splitter-demo-th.webp'
+import demoEnWebm from '../assets/walkthrough-en.webm'
+import demoThWebm from '../assets/walkthrough-th.webm'
+import demoEnMp4 from '../assets/walkthrough-en.mp4'
+import demoThMp4 from '../assets/walkthrough-th.mp4'
+import demoEnCaptions from '../assets/walkthrough-en.vtt?url&no-inline'
+import demoThCaptions from '../assets/walkthrough-th.vtt?url&no-inline'
 
-// Square promo video, hosted on Shopify's CDN (too large to bundle in the app).
-const promoVideoUrl = 'https://cdn.shopify.com/videos/c/o/v/98eb9a0da3d54a8cae7010bcf57fdb9e.mp4'
+const walkthroughs = {
+  en: { poster: demoEnPoster, webm: demoEnWebm, mp4: demoEnMp4, captions: demoEnCaptions },
+  th: { poster: demoThPoster, webm: demoThWebm, mp4: demoThMp4, captions: demoThCaptions },
+}
 const props = defineProps({
   pricing: { type: Object, required: true },
   account: { type: Object, required: true },
@@ -130,6 +144,7 @@ const emit = defineEmits(['toggle-locale', 'toggle-theme', 'toggle-motion'])
 
 // The dark wordmark vanishes on the dark-mode header, so swap to the white one.
 const shopUrl = computed(() => props.locale === 'th' ? new URL('/th', props.homeUrl).href : props.homeUrl)
+const demo = computed(() => walkthroughs[props.locale] || walkthroughs.en)
 const logoSrc = computed(() => (props.isDark ? logoWhite : logoBlack))
 
 const translations = {

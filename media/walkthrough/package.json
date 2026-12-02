@@ -1,0 +1,17 @@
+{
+  "name": "@maliev/mesh-splitter-walkthrough",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "prestudio": "node prepare.mjs",
+    "studio": "remotion studio src/index.jsx",
+    "prerender": "node prepare.mjs",
+    "render": "remotion render src/index.jsx"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.548"
+  }
+}
