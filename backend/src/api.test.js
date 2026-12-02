@@ -649,6 +649,36 @@ describe('HTTP API', () => {
     expect(body).toMatchObject({ customerId: 'shopify:991', creditsAdded: 10 })
   })
 
+  it('serves animation formats and single byte ranges for browser video playback', async () => {
+    const distDir = await mkdtemp(path.join(os.tmpdir(), 'mesh-film-'))
+    const assets = path.join(distDir, 'assets')
+    const media = Buffer.from('0123456789')
+    await mkdir(assets)
+    await Promise.all(['mp4', 'webm'].map(ext => writeFile(path.join(assets, `film.${ext}`), media)))
+    const mediaServer = createServer({ frontendDistDir: distDir })
+    await new Promise(resolve => mediaServer.listen(0, resolve))
+    const url = `http://127.0.0.1:${mediaServer.address().port}/tools/mesh-splitter/assets/film`
+    try {
+      for (const ext of ['mp4', 'webm']) {
+        const response = await fetch(`${url}.${ext}`)
+        expect(response.headers.get('content-type')).toBe(`video/${ext}`)
+        expect(await response.text()).toBe('0123456789')
+      }
+      for (const [range, expected] of [['0-1', '01'], ['7-', '789'], ['-2', '89']]) {
+        const response = await fetch(`${url}.mp4`, { headers: { Range: `bytes=${range}` } })
+        expect(response.status).toBe(206)
+        expect(response.headers.get('accept-ranges')).toBe('bytes')
+        expect(await response.text()).toBe(expected)
+      }
+      const invalid = await fetch(`${url}.mp4`, { headers: { Range: 'bytes=20-' } })
+      expect(invalid.status).toBe(416)
+      expect(invalid.headers.get('content-range')).toBe('bytes */10')
+    } finally {
+      await new Promise(resolve => mediaServer.close(resolve))
+      await rm(distDir, { recursive: true, force: true })
+    }
+  })
+
   it('serves current entry assets for stale hashed index asset requests', async () => {
     const distDir = await mkdtemp(path.join(os.tmpdir(), 'mesh-splitter-dist-'))
     const assetDir = path.join(distDir, 'assets')

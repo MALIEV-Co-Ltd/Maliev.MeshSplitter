@@ -45,18 +45,18 @@
     --secondary-foreground: 0.404 0.012 255;
     --muted: 0.968 0.004 255;
     --muted-foreground: 0.598 0.013 255;
-    --accent: 0.930 0.038 252;
-    --accent-foreground: 0.420 0.115 252;
+    --accent: 0.930 0.038 294;
+    --accent-foreground: 0.420 0.115 294;
     --destructive: 0.560 0.165 27;
     --destructive-foreground: 1 0 0;
     --destructive-surface: 0.955 0.030 25;
-    --positive: 0.560 0.110 155;
-    --positive-surface: 0.955 0.030 155;
-    --signal: 0.545 0.135 252;
+    --positive: 0.480 0.102 296;
+    --positive-surface: 0.955 0.030 296;
+    --signal: 0.545 0.135 294;
     --signal-foreground: 1 0 0;
     --border: 0.929 0.006 255;
     --input: 0.929 0.006 255;
-    --ring: 0.545 0.135 252;
+    --ring: 0.545 0.135 294;
 
     --radius-xs: 2px;
     --radius-sm: 4px;
@@ -84,12 +84,12 @@
     --steel-900: oklch(0.232 0.008 256);
     --steel-950: oklch(0.171 0.006 256);
 
-    --signal-50: oklch(0.965 0.018 252);
-    --signal-100: oklch(0.930 0.038 252);
-    --signal-300: oklch(0.760 0.105 252);
-    --signal-500: oklch(0.545 0.135 252);
-    --signal-600: oklch(0.485 0.130 252);
-    --signal-700: oklch(0.420 0.115 252);
+    --signal-50: oklch(0.965 0.018 294);
+    --signal-100: oklch(0.930 0.038 294);
+    --signal-300: oklch(0.760 0.105 294);
+    --signal-500: oklch(0.545 0.135 294);
+    --signal-600: oklch(0.485 0.130 294);
+    --signal-700: oklch(0.420 0.115 294);
     --coin: oklch(0.760 0.155 80);
 
     --shadow-xs: 0 1px 2px oklch(0.232 0.008 256 / 0.06);
@@ -116,18 +116,18 @@
     --secondary-foreground: 0.850 0.009 256;
     --muted: 0.260 0.013 256;
     --muted-foreground: 0.640 0.014 256;
-    --accent: 0.320 0.045 252;
-    --accent-foreground: 0.840 0.100 252;
+    --accent: 0.320 0.045 294;
+    --accent-foreground: 0.840 0.100 294;
     --destructive: 0.640 0.160 25;
     --destructive-foreground: 0.985 0 0;
     --destructive-surface: 0.300 0.070 25;
-    --positive: 0.720 0.130 155;
-    --positive-surface: 0.300 0.060 155;
-    --signal: 0.640 0.150 252;
+    --positive: 0.790 0.110 296;
+    --positive-surface: 0.300 0.060 296;
+    --signal: 0.640 0.150 294;
     --signal-foreground: 0.985 0 0;
     --border: 0.320 0.014 256;
     --input: 0.320 0.014 256;
-    --ring: 0.640 0.150 252;
+    --ring: 0.640 0.150 294;
 
     --steel-50: oklch(0.205 0.012 256);
     --steel-100: oklch(0.245 0.013 256);
@@ -141,12 +141,12 @@
     --steel-900: oklch(0.920 0.007 256);
     --steel-950: oklch(0.970 0.005 256);
 
-    --signal-50: oklch(0.300 0.050 252);
-    --signal-100: oklch(0.330 0.060 252);
-    --signal-300: oklch(0.620 0.120 252);
-    --signal-500: oklch(0.660 0.150 252);
-    --signal-600: oklch(0.720 0.140 252);
-    --signal-700: oklch(0.800 0.100 252);
+    --signal-50: oklch(0.300 0.050 294);
+    --signal-100: oklch(0.330 0.060 294);
+    --signal-300: oklch(0.620 0.120 294);
+    --signal-500: oklch(0.660 0.150 294);
+    --signal-600: oklch(0.720 0.140 294);
+    --signal-700: oklch(0.800 0.100 294);
 
     --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.45);
     --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.5), 0 1px 1px oklch(0 0 0 / 0.3);
@@ -1883,4 +1883,25 @@
 
 
   }
+}
+
+.col-center > .empty-study {
+  position: absolute;
+  inset: 0;
+  width: min(72%, 460px);
+  height: clamp(138px, 27vh, 265px);
+  margin: auto;
+  pointer-events: none;
+}
+.canvas-dropzone .empty-study { width: min(80%, 250px); height: clamp(56px, 12dvh, 110px); flex-shrink: 1; pointer-events: none; }
+.app-shell.motion-on :is(.canvas-inspector,.canvas-processing,.credit-modal[open] .credit-modal__panel) {
+  animation: workspace-enter .24s cubic-bezier(.16,.75,.28,1) both;
+}
+@keyframes workspace-enter { from { opacity: .75; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+.col-center:has(> .empty-study) .preview-card { visibility: hidden; }
+.col-center:has(> .empty-study), .canvas-dropzone:has(.empty-study) {
+  background-color: var(--steel-50);
+  background-image: radial-gradient(circle at center, var(--steel-300) .7px, transparent .95px);
+  background-size: 20px 20px;
 }

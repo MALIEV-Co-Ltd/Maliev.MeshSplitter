@@ -1,0 +1,6 @@
+// Assign the same identifying colors to generated parts, preview labels and the assembly guide.
+export const PART_COLORS = [
+  0xa085d8, 0xe79267, 0x688dd0, 0xd27295, 0xe6b64d,
+  0x8964b8, 0xce684c, 0x506985, 0xc6507a, 0x55a4c2,
+  0xb68e67, 0xd9703e, 0x7884a9, 0x93645c, 0xaa59a9,
+]

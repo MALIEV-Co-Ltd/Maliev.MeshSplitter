@@ -229,7 +229,7 @@ async function route(context) {
         response.setHeader('Set-Cookie', serializeSessionCookie(session))
       }
     }
-    return serveFrontend(response, context.frontendDistDir, requestPath)
+    return serveFrontend(response, context.frontendDistDir, requestPath, request.headers.range)
   }
 
   return sendJson(response, 404, { error: 'Not found' })
@@ -548,7 +548,7 @@ function inferPublicAppUrl(request) {
   return `${proto}://${host}`
 }
 
-async function serveFrontend(response, frontendDistDir, requestPath) {
+async function serveFrontend(response, frontendDistDir, requestPath, range) {
   if (requestPath === '/favicon.ico') {
     response.writeHead(204, { 'Cache-Control': 'public, max-age=3600' })
     response.end()
@@ -568,6 +568,9 @@ async function serveFrontend(response, frontendDistDir, requestPath) {
 
   try {
     const file = await readFile(filePath)
+    if (assetRequest && /\.(webm|mp4)$/.test(filePath)) {
+      return sendVideo(response, filePath, file, range)
+    }
     response.writeHead(200, {
       'Content-Type': contentType(filePath),
       'Cache-Control': cacheControl(filePath),
@@ -692,10 +695,38 @@ function defaultFrontendDistDir() {
   return path.resolve(__dirname, '..', '..', 'frontend', 'dist')
 }
 
+function sendVideo(response, filePath, file, range) {
+  const headers = {
+    'Accept-Ranges': 'bytes',
+    'Content-Type': contentType(filePath),
+    'Cache-Control': cacheControl(filePath),
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range || '')
+  if (!match || (!match[1] && !match[2])) {
+    response.writeHead(200, { ...headers, 'Content-Length': file.length })
+    return response.end(file)
+  }
+  const start = match[1] ? Number(match[1]) : Math.max(0, file.length - Number(match[2]))
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), file.length - 1) : file.length - 1
+  if (start > end) {
+    response.writeHead(416, { ...headers, 'Content-Range': `bytes */${file.length}` })
+    return response.end()
+  }
+  response.writeHead(206, {
+    ...headers,
+    'Content-Range': `bytes ${start}-${end}/${file.length}`,
+    'Content-Length': end - start + 1,
+  })
+  return response.end(file.subarray(start, end + 1))
+}
+
 function contentType(filePath) {
   if (filePath.endsWith('.js')) return 'text/javascript; charset=utf-8'
   if (filePath.endsWith('.css')) return 'text/css; charset=utf-8'
   if (filePath.endsWith('.html')) return 'text/html; charset=utf-8'
+  if (filePath.endsWith('.webm')) return 'video/webm'
+  if (filePath.endsWith('.mp4')) return 'video/mp4'
+  if (filePath.endsWith('.webp')) return 'image/webp'
   if (filePath.endsWith('.svg')) return 'image/svg+xml'
   if (filePath.endsWith('.ico')) return 'image/x-icon'
   if (filePath.endsWith('.json')) return 'application/json'

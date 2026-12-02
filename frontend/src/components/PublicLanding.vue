@@ -1,5 +1,5 @@
 <template>
-  <main class="landing-shell" :lang="locale" :class="{ 'landing-dark': isDark }">
+  <main class="landing-shell" :lang="locale" :class="{ 'landing-dark': isDark, 'motion-on': running }">
     <header class="lnd-header">
       <div class="frame masthead">
         <a class="lnd-logo" :href="shopUrl" :aria-label="copy.shop"><img :src="logoSrc" alt="MALIEV" /></a>
@@ -10,6 +10,7 @@
           <a href="#pricing">{{ copy.prices }}</a>
         </nav>
         <div class="utilities">
+          <MotionButton :running="running" :locale="locale" @toggle="emit('toggle-motion')" />
           <button type="button" :aria-label="copy.theme" @click="emit('toggle-theme')">
             <SunIcon v-if="isDark" :size="18" /><MoonIcon v-else :size="18" />
           </button>
@@ -32,24 +33,13 @@
           </div>
           <p class="allowance">{{ copy.allowance(pricing.freeGenerationsPerMonth) }} <a href="#pricing">{{ copy.prices }}</a></p>
         </div>
-        <figure class="sample">
-          <div class="sample-stage">
-            <img class="sample-image" :src="splitView ? splitImage : assembledImage" :alt="splitView ? copy.splitAlt : copy.assembledAlt"
-              width="1200" height="900" fetchpriority="high" />
-          </div>
-          <figcaption>
-            <span class="sample-name">{{ copy.sample }}</span>
-            <div class="view-switch" role="group" :aria-label="copy.view">
-              <button type="button" :aria-pressed="!splitView" @click="splitView = false">{{ copy.assembled }}</button>
-              <button type="button" :aria-pressed="splitView" @click="splitView = true">{{ copy.split }}</button>
-            </div>
-          </figcaption>
-        </figure>
+        <TrefoilStudy :copy="copy" :running="running" @request-play="emit('toggle-motion')" />
       </div>
     </section>
 
     <section id="how-it-works" class="frame chapter workflow">
       <div>
+        <MotionStudy phase="cut" :running="running" />
         <h2>{{ copy.workflowTitle }}</h2>
         <ol class="steps">
           <li v-for="(step, i) in copy.steps" :key="i">
@@ -70,6 +60,7 @@
           <img :src="workspaceImage" loading="lazy" width="1440" height="1050" :alt="copy.workspaceAlt" />
         </figure>
         <div>
+          <MotionStudy phase="inspect" :running="running" />
           <h2>{{ copy.inspectTitle }}</h2>
           <p>{{ copy.inspectBody }}</p>
           <ul class="feature-list">
@@ -82,6 +73,7 @@
 
     <section id="pricing" class="frame chapter pricing" :aria-label="copy.prices">
       <div class="pricing-intro">
+        <MotionStudy phase="join" :running="running" />
         <h2>{{ copy.pricingTitle }}</h2>
         <p>{{ copy.pricingBody }}</p>
       </div>
@@ -109,14 +101,14 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { Sun as SunIcon, Moon as MoonIcon, ArrowUpRight, Play, Check } from '@lucide/vue'
 import logoBlack from '../assets/logos/maliev-wordmark-black.svg'
 import logoWhite from '../assets/logos/maliev-wordmark-white.svg'
-import splitImage from '../assets/trefoil-split.webp'
-import assembledImage from '../assets/trefoil-assembled.webp'
+import MotionButton from './MotionButton.vue'
+import MotionStudy from './MotionStudy.vue'
+import TrefoilStudy from './TrefoilStudy.vue'
 import workspaceImage from '../assets/mesh-splitter-workspace.webp'
-const splitView = ref(true)
 import demoPosterUrl from '../assets/mesh-splitter-demo.webp'
 
 // Square promo video, hosted on Shopify's CDN (too large to bundle in the app).
@@ -131,9 +123,10 @@ const props = defineProps({
   launchUrl: { type: String, required: true },
   signInUrl: { type: String, default: '/account/login' },
   locale: { type: String, default: 'en' },
+  running: Boolean,
   isDark: { type: Boolean, default: false },
 })
-const emit = defineEmits(['toggle-locale', 'toggle-theme'])
+const emit = defineEmits(['toggle-locale', 'toggle-theme', 'toggle-motion'])
 
 // The dark wordmark vanishes on the dark-mode header, so swap to the white one.
 const shopUrl = computed(() => props.locale === 'th' ? new URL('/th', props.homeUrl).href : props.homeUrl)
@@ -147,8 +140,9 @@ const translations = {
     headline: 'Print larger than your build plate.',
     lede: 'Split an oversized STL to fit your printer. Download the labeled parts and a PDF guide to put them back together.',
     watch: 'Watch the demo', allowance: n => `${n} free exports each month when you sign in.`,
-    sample: 'Trefoil knot', view: 'Model view', assembled: 'Assembled', split: 'Split parts',
-    splitAlt: 'Four copper-colored pieces of a trefoil knot, separated to show their cut faces.',
+    sample: 'Trefoil knot · 4 parts', loop: 'Loop',
+    filmAlt: 'A violet trefoil is cut into four parts, exposing their peach cut faces. The pieces then fit back together.', view: 'Model view', assembled: 'Assembled', split: 'Split parts',
+    splitAlt: 'Four violet pieces of a trefoil knot, separated to show their cut faces.',
     assembledAlt: 'The same four pieces joined into a continuous trefoil knot.',
     workflowTitle: 'From one STL to a set of parts',
     steps: [
@@ -160,7 +154,7 @@ const translations = {
     inspectTitle: 'Check the fit before you export',
     inspectBody: 'Rotate the model and inspect individual parts in the workspace. Mesh processing runs in your browser.',
     checks: ['Review model dimensions and part labels', 'Inspect mesh integrity before export', 'Check the position of alignment connectors'],
-    workspaceAlt: 'MeshSplitter workspace showing a cube divided into red and blue parts, with part controls and printer dimensions.',
+    workspaceAlt: 'MeshSplitter workspace showing the trefoil knot divided into four colored parts, with part controls and printer dimensions.',
     pricingTitle: 'Export credits', pricingBody: 'Your monthly allowance is used first. One additional credit covers one ZIP download with the STL parts and assembly guide.',
     monthly: 'Monthly allowance', freeExports: n => `${n} free exports`, freeBody: 'Included with a signed-in customer account.',
     start: 'Sign in to start', credits: 'credits', exportUnit: 'export', buy: 'Buy credits', top: 'Back to top',
@@ -172,8 +166,9 @@ const translations = {
     headline: 'พิมพ์โมเดลใหญ่กว่าฐานพิมพ์',
     lede: 'แบ่งไฟล์ STL ให้แต่ละชิ้นพอดีกับเครื่องพิมพ์ของคุณ ดาวน์โหลดไฟล์ชิ้นส่วนพร้อมหมายเลขและคู่มือ PDF สำหรับประกอบกลับเป็นโมเดลเดียว',
     watch: 'ดูวิดีโอสาธิต', allowance: n => `เข้าสู่ระบบเพื่อส่งออกไฟล์ฟรีเดือนละ ${n} ครั้ง`,
-    sample: 'โมเดลปมสามแฉก', view: 'มุมมองโมเดล', assembled: 'ประกอบแล้ว', split: 'แยกชิ้น',
-    splitAlt: 'โมเดลปมสามแฉกสีทองแดงแยกเป็นสี่ชิ้นให้เห็นหน้าตัด',
+    sample: 'ปมสามแฉก · 4 ชิ้น', loop: 'เล่นวน',
+    filmAlt: 'ปมสามแฉกสีม่วงถูกตัดเป็นสี่ชิ้น เห็นหน้าตัดสีพีช ก่อนที่ชิ้นส่วนจะประกอบกลับเข้าที่', view: 'มุมมองโมเดล', assembled: 'ประกอบแล้ว', split: 'แยกชิ้น',
+    splitAlt: 'โมเดลปมสามแฉกสีม่วงแยกเป็นสี่ชิ้นให้เห็นหน้าตัด',
     assembledAlt: 'ชิ้นส่วนทั้งสี่ประกอบกลับเป็นปมสามแฉก',
     workflowTitle: 'จากไฟล์ STL สู่ชิ้นส่วนพร้อมพิมพ์',
     steps: [
@@ -185,7 +180,7 @@ const translations = {
     inspectTitle: 'ตรวจชิ้นส่วนก่อนส่งออก',
     inspectBody: 'หมุนโมเดลและตรวจชิ้นส่วนทีละชิ้นในแอป ระบบประมวลผลโมเดลในเบราว์เซอร์ของคุณ',
     checks: ['ดูขนาดโมเดลและหมายเลขชิ้นส่วน', 'ตรวจความสมบูรณ์ของผิวโมเดลก่อนส่งออก', 'ตรวจตำแหน่งตัวต่อที่รอยประกบ'],
-    workspaceAlt: 'หน้าจอ MeshSplitter แสดงลูกบาศก์ที่แบ่งเป็นชิ้นสีแดงและสีน้ำเงิน พร้อมรายการชิ้นส่วนและขนาดพื้นที่พิมพ์',
+    workspaceAlt: 'หน้าจอ MeshSplitter แสดงโมเดลปมสามแฉกที่แบ่งเป็นสี่ชิ้นและแยกสีตามชิ้นส่วน พร้อมรายการชิ้นส่วนและขนาดพื้นที่พิมพ์',
     pricingTitle: 'เครดิตส่งออกไฟล์', pricingBody: 'ระบบใช้สิทธิ์ฟรีประจำเดือนก่อน เมื่อใช้ครบแล้ว การดาวน์โหลดไฟล์ ZIP ที่รวมไฟล์ STL และคู่มือประกอบจะใช้ครั้งละ 1 เครดิต',
     monthly: 'สิทธิ์ประจำเดือน', freeExports: n => `ส่งออกฟรี ${n} ครั้ง`, freeBody: 'สำหรับลูกค้าที่เข้าสู่ระบบ',
     start: 'เข้าสู่ระบบเพื่อเริ่มใช้', credits: 'เครดิต', exportUnit: 'ครั้ง', buy: 'ซื้อเครดิต', top: 'กลับขึ้นด้านบน',

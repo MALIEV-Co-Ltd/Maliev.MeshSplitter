@@ -11,7 +11,7 @@
       @dragover.prevent
       @drop.prevent="onDrop"
     >
-      <UploadIcon :size="26" :stroke-width="1.5" />
+      <MotionStudy class="empty-study" :running="running" />
       <span class="canvas-dropzone__title">{{ labels.uploadTitle }}</span>
       <span class="canvas-dropzone__hint">{{ labels.uploadHint }}</span>
       <span v-if="localError" class="canvas-dropzone__err">{{ localError }}</span>
@@ -38,9 +38,11 @@
 
 <script setup>
 import { Upload as UploadIcon } from '@lucide/vue'
+import MotionStudy from './MotionStudy.vue'
 import { useFileUpload } from '@/composables/useFileUpload'
 
 const props = defineProps({
+  running: Boolean,
   hasMesh: { type: Boolean, default: false },
   labels: {
     type: Object,
