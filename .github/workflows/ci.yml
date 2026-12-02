@@ -38,6 +38,8 @@ jobs:
       - name: Test backend
         run: npm test
         working-directory: backend
+      - name: Verify pinned Casework release
+        run: node frontend/scripts/install-casework.mjs casework
       - name: Build frontend
         run: npm run build
         working-directory: frontend

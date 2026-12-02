@@ -41,6 +41,7 @@ export function createServer(options = {}) {
   const sessionSecret = options.sessionSecret || process.env.SESSION_SECRET || shopifyAppProxySecret
   const exportAuthSecret = options.exportAuthSecret || process.env.EXPORT_AUTH_SECRET || sessionSecret || shopifyApiSecret || shopifyAppProxySecret
   const frontendDistDir = options.frontendDistDir || process.env.FRONTEND_DIST_DIR || defaultFrontendDistDir()
+  const caseworkDistDir = options.caseworkDistDir || fileURLToPath(new URL('../../casework/', import.meta.url))
   const meshProxyPrefix = normalizeProxyPrefix(
     options.meshProxyPrefix || process.env.MESH_PROXY_PREFIX || '/tools/mesh-splitter',
   )
@@ -65,6 +66,7 @@ export function createServer(options = {}) {
         sessionSecret,
         exportAuthSecret,
         frontendDistDir,
+        caseworkDistDir,
         now,
       })
     } catch (error) {
@@ -77,6 +79,23 @@ async function route(context) {
   const { request, response, getLegacyLedger, shopifyWebhookSecret, adminSecret, meshProxyPrefix } = context
   const url = new URL(request.url, 'http://localhost')
   const requestPath = normalizeRequestPath(url.pathname, meshProxyPrefix)
+
+  if (requestPath === '/casework' || requestPath.startsWith('/casework/')) {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { Allow: 'GET, HEAD' })
+      return response.end()
+    }
+    if (requestPath === '/casework') {
+      // Relative redirects resolve against the storefront's active locale and proxy prefix.
+      // Shopify also appends signed backend parameters that must stay out of public URLs.
+      const language = url.searchParams.get('locale')
+      const localeQuery = ['th', 'en'].includes(language) ? `?locale=${language}` : ''
+      response.writeHead(308, { Location: `casework/${localeQuery}`, 'Cache-Control': 'no-store' })
+      return response.end()
+    }
+    const filename = requestPath.slice('/casework/'.length) || 'index.html'
+    return serveCasework(request, response, context.caseworkDistDir, filename)
+  }
 
   if (request.method === 'GET' && requestPath === '/auth') {
     return startShopifyOAuth(context, url)
@@ -469,6 +488,31 @@ function inferPublicAppUrl(request) {
   return `${proto}://${host}`
 }
 
+async function serveCasework(request, response, directory, filename) {
+  // Release paths contain ASCII names and regular files only.
+  if (/^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)*$/i.test(filename)) {
+    try {
+      const file = await readFile(path.join(directory, filename))
+      const tag = '"' + createHash('sha256').update(file).digest('base64url') + '"'
+      const headers = {
+        ETag: tag,
+        'Cache-Control': filename.endsWith('.html') ? 'no-store' : 'public, no-cache',
+        'X-Content-Type-Options': 'nosniff',
+      }
+      if (request.headers['if-none-match'] === tag) {
+        response.writeHead(304, headers)
+        return response.end()
+      }
+      response.writeHead(200, { ...headers, 'Content-Type': contentType(filename), 'Content-Length': file.length })
+      return response.end(file)
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) throw error
+    }
+  }
+  response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+  response.end('File not found')
+}
+
 async function serveFrontend(response, frontendDistDir, requestPath, range) {
   if (requestPath === '/favicon.ico') {
     response.writeHead(204, { 'Cache-Control': 'public, max-age=3600' })
@@ -648,6 +692,8 @@ function contentType(filePath) {
   if (filePath.endsWith('.webm')) return 'video/webm'
   if (filePath.endsWith('.mp4')) return 'video/mp4'
   if (filePath.endsWith('.vtt')) return 'text/vtt; charset=utf-8'
+  if (filePath.endsWith('.png')) return 'image/png'
+  if (filePath.endsWith('.txt') || path.basename(filePath) === 'LICENSE') return 'text/plain; charset=utf-8'
   if (filePath.endsWith('.webp')) return 'image/webp'
   if (filePath.endsWith('.svg')) return 'image/svg+xml'
   if (filePath.endsWith('.ico')) return 'image/x-icon'
