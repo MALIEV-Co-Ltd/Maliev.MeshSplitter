@@ -4,8 +4,6 @@ COPY frontend/package*.json ./
 RUN npm ci
 COPY shared /app/shared
 COPY frontend ./
-ENV VITE_MESH_API_BASE_URL=/tools/mesh-splitter/api
-ENV VITE_CREDITS_ENFORCEMENT=required
 ENV VITE_SHOPIFY_STORE_DOMAIN=shop.maliev.com
 ENV VITE_ASSET_BASE=/tools/mesh-splitter/
 RUN npm run build

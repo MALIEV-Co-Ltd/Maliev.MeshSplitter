@@ -17,10 +17,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: VITE_MESH_API_BASE_URL
-        value: /api
-      - key: VITE_CREDITS_ENFORCEMENT
-        value: required
       - key: VITE_SHOPIFY_STORE_DOMAIN
         value: shop.maliev.com
       - key: FRONTEND_DIST_DIR

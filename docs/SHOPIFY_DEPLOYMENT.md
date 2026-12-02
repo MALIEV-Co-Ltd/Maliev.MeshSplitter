@@ -1,193 +1,60 @@
-# Shopify deployment plan
+# Shopify deployment
 
-## Current deployable state
+Mesh Splitter serves a public Vite/Vue workspace behind the Shopify app proxy. Visitors can use their own files or samples and download unlimited packages for free. The Node service serves the frontend and preserves Shopify installation and historical paid-order fulfillment.
 
-The app is a Vite/Vue static frontend. It can be built with:
+## Release from CI
+
+The production workflow runs frontend and backend tests and builds the frontend. A successful push to `main` advances the package version, publishes the container to GitHub Container Registry, deploys the source to Cloud Run in `europe-west1`, and checks `/health`. The repository includes the Dockerfile, Shopify configurations and optional Render Blueprint. [CI workflow](../.github/workflows/ci.yml)
+
+The image is available as `ghcr.io/maliev-co-ltd/maliev.meshsplitter` with version, commit SHA, `main` and `latest` tags. To check a release locally, install the dependencies, run both test suites and build the frontend.
 
 ```powershell
-cd frontend
-npm run build
+npm --prefix frontend ci
+npm --prefix backend ci
+npm --prefix frontend test
+npm --prefix backend test
+npm --prefix frontend run build
 ```
 
-The generated files land in `frontend/dist`.
+The frontend build writes to `frontend/dist`. The production container serves it from `/app/frontend/dist`. For local UI development on Windows, run `start.ps1` from the repository root.
 
-The production package is Docker-ready. The repository includes:
+## Cloud Run
 
-- `Dockerfile` for a single web service that serves the built frontend and the
-  credit/session/webhook backend.
-- `.github/workflows/ci.yml` includes container publish (`:main`, `:latest`, and commit
-  hash tags) to GitHub Container Registry.
-- `render.yaml` for an optional Render Blueprint with one Docker web service and
-  one Postgres database.
-- `shopify.app.example.toml` for the Shopify app proxy and paid-order webhook
-  configuration once the public backend URL is known.
-- `.env.production.example` documenting required runtime secrets.
+The service is `maliev-mesh-splitter` in the `maliev-website` project. Preserve the service's existing secret bindings and Datastore configuration when deploying a revision. The existing store uses `CREDIT_STORE=datastore`, `GOOGLE_CLOUD_PROJECT=maliev-website` and `DATASTORE_NAMESPACE=mesh-splitter` for historical orders and balances. A production deployment that already uses Postgres should retain its existing `DATABASE_URL`.
 
-The production Cloud Run service URL is:
-
-```text
-https://maliev-mesh-splitter-1036965383273.europe-west1.run.app
-```
-
-If the Cloud Run service URL changes, replace that URL in the Shopify app config
-before validation and deploy.
-
-The published container image is:
-
-```text
-ghcr.io/maliev-co-ltd/maliev.meshsplitter:main
-```
-
-Commit-specific images are also tagged as `sha-<sha>`.
-
-For local-only UI validation, use `start.ps1` in the repo root. Production deployment
-uses the CI-published `main` image from GitHub Container Registry.
-
-## Google Cloud Run deployment
-
-The `maliev-website` Google Cloud project already has Firestore/Datastore
-enabled. For Cloud Run, use the Datastore credit ledger instead of provisioning
-Cloud SQL:
+For a manual source deployment of the same revision, use the Cloud Run command below.
 
 ```powershell
 gcloud run deploy maliev-mesh-splitter `
   --project=maliev-website `
   --region=europe-west1 `
-  --source=. `
-  --allow-unauthenticated `
-  --set-env-vars NODE_ENV=production,FRONTEND_DIST_DIR=/app/frontend/dist,CREDIT_STORE=datastore,GOOGLE_CLOUD_PROJECT=maliev-website,DATASTORE_NAMESPACE=mesh-splitter,VITE_MESH_API_BASE_URL=/tools/mesh-splitter/api,VITE_CREDITS_ENFORCEMENT=required,VITE_SHOPIFY_STORE_DOMAIN=shop.maliev.com,SHOPIFY_APP_URL=https://maliev-mesh-splitter-1036965383273.europe-west1.run.app,STOREFRONT_URL=https://shop.maliev.com/tools/mesh-splitter,CUSTOMER_LOGIN_URL=https://shop.maliev.com/account/login?return_url=%2Ftools%2Fmesh-splitter%2Fapp,SHOPIFY_SCOPES=read_orders
+  --source=.
 ```
 
-Set these Cloud Run secrets or environment variables before wiring the Shopify
-app proxy:
+The public origin is `https://maliev-mesh-splitter-1036965383273.europe-west1.run.app`. The service's `/health` endpoint should return `{"ok":true}`. Keep OAuth callback URLs, webhook destination and proxy target aligned with the service origin if it changes.
 
-- `SHOPIFY_APP_PROXY_SECRET`
-- `SHOPIFY_WEBHOOK_SECRET`
-- `SHOPIFY_API_KEY`
-- `SHOPIFY_API_SECRET`
-- `SESSION_SECRET`
+## Shopify configuration
 
-After deployment, verify:
-
-```powershell
-curl.exe -L https://<cloud-run-url>/health
-```
-
-## Recommended commercial architecture
-
-Use the backend as the Shopify app-proxy target. It serves the built frontend,
-verifies the Shopify app-proxy signature, stores a signed customer session, and
-enforces credits through `/api/generations`.
-
-When built for Shopify app proxy deployment, the static frontend must use
-`VITE_MESH_API_BASE_URL=/tools/mesh-splitter/api`. Browser requests to `/api`
-hit the Shopify storefront root and return 404.
-
-Do not rely on client-side limits for paid usage. Browser code can be copied or
-modified, so the credit ledger and customer identity checks live on the backend.
-Do not move mesh processing to the backend. Upload parsing, scaling, splitting,
-connector booleans, part labeling, manifold checks, STL ZIP generation, and PDF
-assembly packet generation run on the customer's device through browser-loaded
-WASM and JavaScript.
-
-## Shopify integration options
-
-The implemented launch path uses:
-
-- Shopify OAuth installation through `/auth` and `/auth/callback`.
-- Shopify app proxy so customer requests stay under the shop domain.
-- Signed app-proxy request verification.
-- `logged_in_customer_id` checks before creating the customer session.
-- Postgres-backed credit ledger.
-- `orders/paid` webhook handling for credit purchases.
-- Credit products defined in `shopify/credit-products.csv`.
-
-## Render deployment
-
-Create the Render Blueprint from `render.yaml` and connect it to:
-
-```text
-https://github.com/MALIEV-Co-Ltd/Maliev.MeshSplitter
-```
-
-Set the unsynced secret values in Render before the first production deploy:
-
-- `SHOPIFY_APP_PROXY_SECRET`
-- `SHOPIFY_WEBHOOK_SECRET`
-
-Render supplies `DATABASE_URL` from `maliev-mesh-splitter-db` and generates
-`SESSION_SECRET` automatically.
-
-If Render is connected to GHCR instead of the GitHub repository, deploy:
-
-```text
-ghcr.io/maliev-co-ltd/maliev.meshsplitter:main
-```
-
-After deployment, verify:
-
-```powershell
-curl.exe -L https://maliev-mesh-splitter.onrender.com/health
-```
-
-Expected response:
-
-```json
-{"ok":true}
-```
-
-## Shopify app configuration
-
-Copy `shopify.app.example.toml` to `shopify.app.toml` only after the Shopify
-Partner app is linked or created. Replace `client_id` and the backend URL if
-Cloud Run assigned a different service hostname, then validate:
+The linked production configuration lives in `shopify.app.maliev-meshsplitter.toml`. For a new Shopify app, link it with Shopify CLI and use `shopify.app.example.toml` as the configuration template. Validate the intended configuration, then deploy it.
 
 ```powershell
 shopify app config validate --json
-```
-
-Deploy the app configuration:
-
-```powershell
 shopify app deploy
 ```
 
-The app proxy must resolve:
+The public landing page is `/tools/mesh-splitter`. Its workspace opens at `/tools/mesh-splitter/app` for signed-out and signed-in visitors. Use the landing page as the store's Mesh Splitter navigation link.
 
-```text
-https://shop.maliev.com/tools/mesh-splitter
-```
+Keep `SHOPIFY_APP_PROXY_SECRET` and `SHOPIFY_WEBHOOK_SECRET` in the service's secret store. Retain `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_APP_URL`, `SESSION_SECRET` and the `read_orders` scope for the installed Shopify integration. Retain the signed paid-order webhook and existing ledger for legacy SKU fulfillment. The storefront offers no new credit packs. [Proxy and historical order setup](SHOPIFY_APP_PROXY_SETUP.md)
 
-That path serves the public product presentation. The protected customer tool
-launches from:
+## Render
 
-```text
-https://shop.maliev.com/tools/mesh-splitter/app
-```
+The optional `render.yaml` Blueprint defines the Docker web service and Postgres database. Populate the unsynced Shopify secret bindings and retain the database connection and session secret across revisions. Check `https://maliev-mesh-splitter.onrender.com/health` once the deployment completes.
 
-The Shopify main menu should include a top-level `MeshSplitter` link to
-`/tools/mesh-splitter` so customers can discover the tool from the storefront.
+## Storefront verification
 
-## License recommendation
+1. Open the storefront workspace in a signed-out window and load a watertight STL or a sample.
+2. Split the model, select a printable part and download the ZIP. Check for the STL parts and assembly PDF.
+3. Change the cut and download another package. Both exports should complete without signing in or buying credits.
+4. Check the workspace in mobile and desktop layouts. Confirm that the model canvas, cut controls and download action remain accessible.
 
-Keep the repository private and proprietary while commercializing. Do not use
-MIT, Apache-2.0, BSD, or ISC unless you are comfortable letting others reuse the
-code commercially.
-
-This repository currently uses an all-rights-reserved `LICENSE` file and marks
-the package as `UNLICENSED`. If you later want outside contributors, use a
-custom commercial license or contributor agreement instead of switching directly
-to an open-source license.
-
-## Launch QA checklist
-
-- `npm --prefix frontend test`
-- `npm --prefix frontend exec playwright test`
-- `npm --prefix frontend run build`
-- `npm --prefix backend test`
-- Upload a known watertight STL through the Shopify app-proxy URL.
-- Confirm one generation is consumed only when Split starts.
-- Confirm labeled STL ZIP and assembly PDF download after split.
-- Confirm non-manifold exports are blocked by the frontend validator.
-- Confirm 390px mobile, 768px tablet, 1440px desktop, 2560px 2K, and 3840px 4K
-  viewports have no horizontal overflow and show the 3D review canvas.
+Free use of the hosted workspace is separate from the source licensing terms. [Repository license](../LICENSE)

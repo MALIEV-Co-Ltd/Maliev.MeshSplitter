@@ -1,15 +1,19 @@
-import { CREDIT_PACKS, FREE_GENERATIONS_PER_MONTH } from '../../shared/pricing.mjs'
+import { FREE_EXPORT_POLICY } from '../../shared/pricing.mjs'
 
-export { CREDIT_PACKS, FREE_GENERATIONS_PER_MONTH }
+// These values interpret historical accounts and paid-order notifications.
+// The public export policy is independent of the legacy ledger.
+export const FREE_GENERATIONS_PER_MONTH = 3
+const legacyPacks = new Map([
+  ['MS-CREDITS-10', 10],
+  ['MS-CREDITS-30', 30],
+  ['MS-CREDITS-100', 100],
+])
 
 export function getCreditPackBySku(sku) {
-  if (!sku) return null
-  return CREDIT_PACKS.find(pack => pack.sku === sku) || null
+  const credits = legacyPacks.get(sku)
+  return credits ? { sku, credits } : null
 }
 
 export function serializePricing() {
-  return {
-    freeGenerationsPerMonth: FREE_GENERATIONS_PER_MONTH,
-    creditPacks: CREDIT_PACKS,
-  }
+  return FREE_EXPORT_POLICY
 }

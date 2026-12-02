@@ -21,10 +21,9 @@ describe('MobileActionBar', () => {
     expect(wrapper.emitted('export-package')).toBeTruthy()
   })
 
-  it('shows the credit cost label on the export button', () => {
-    const wrapper = mount(MobileActionBar, {
-      props: { canSplit: true, hasChunks: true, cost: { label: '1 credit' } },
-    })
-    expect(wrapper.find('[data-testid="bar-export"]').text()).toContain('1 credit')
+  it('shows a failed download at the action bar', () => {
+    const wrapper = mount(MobileActionBar, { props: { hasChunks: true, error: 'Could not create the package' } })
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not create the package')
   })
+
 })

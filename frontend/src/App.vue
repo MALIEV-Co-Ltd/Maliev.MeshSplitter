@@ -1,14 +1,8 @@
 <template>
   <PublicLanding
     v-if="showPublicLanding"
-    :pricing="creditPricing"
-    :account="creditAccount"
-    :has-account-data="hasCreditAccount"
-    :credits-loading="creditLoading"
-    :store-domain="shopifyStoreDomain"
     :home-url="storeHomeUrl"
     :launch-url="launchUrl"
-    :sign-in-url="signInUrl"
     :locale="locale"
     :running="running"
     @toggle-motion="toggleMotion"
@@ -16,16 +10,6 @@
     @toggle-locale="toggleLocale"
     @toggle-theme="toggleTheme"
   />
-  <main v-else-if="exportSignInReturn" class="sign-in-return" :lang="locale">
-    <section class="credit-modal__panel">
-      <img :src="logoUrl" alt="MALIEV" width="88" height="20" />
-      <div role="status">
-        <h1>{{ creditLoading ? uiCopy.loginRequired.checking : hasCreditAccount ? uiCopy.loginRequired.signedIn : uiCopy.loginRequired.unconfirmed }}</h1>
-        <p>{{ uiCopy.loginRequired.returnToModel }}</p>
-      </div>
-      <Button @click="closeSignInTab">{{ uiCopy.loginRequired.closeTab }}</Button>
-    </section>
-  </main>
   <main v-else class="app-shell" :lang="locale" :class="{ 'motion-on': running }">
     <header class="app-header">
       <a class="app-logo app-logo-link" :href="storeHomeUrl" aria-label="Go to MALIEV shop">
@@ -37,21 +21,11 @@
           <span class="dot"></span>{{ meshInfo?.is_watertight ? uiCopy.watertight : uiCopy.awaitingMesh }}
         </span>
         <span class="status-chip">{{ chunks.length || 0 }} {{ uiCopy.parts }}</span>
-        <button type="button" class="status-chip credit-chip credit-chip--action" :title="uiCopy.getCredits" @click="showCreditDialog">
-          <Loader2Icon v-if="showCreditSpinner" :size="12" :stroke-width="2" class="coin-icon animate-spin" />
-          <CoinsIcon v-else :size="12" :stroke-width="1.75" class="coin-icon" />
-          {{ creditChipText }}
-        </button>
         <span v-if="previewInfo?.optimized" class="status-chip performance-chip" :title="previewStatusTitle">
           {{ uiCopy.previewOptimized }}
         </span>
       </div>
       <div class="header-right">
-        <button v-if="isMobile" type="button" class="status-chip credit-chip credit-chip--action" :title="uiCopy.getCredits" @click="showCreditDialog">
-          <Loader2Icon v-if="showCreditSpinner" :size="12" :stroke-width="2" class="coin-icon animate-spin" />
-          <CoinsIcon v-else :size="12" :stroke-width="1.75" class="coin-icon" />
-          {{ creditChipText }}
-        </button>
         <button ref="guideTrigger" type="button" class="workspace-guide-trigger" aria-controls="workspace-guide"
           :aria-expanded="guideOpen" :aria-label="guideLabel" :title="guideLabel" @click="openGuide">
           <Compass :size="16" :stroke-width="1.75" aria-hidden="true" />
@@ -64,13 +38,10 @@
         <Button variant="ghost" size="sm" class="language-toggle" @click="toggleLocale">
           {{ locale === 'th' ? 'English' : 'ไทย' }}
         </Button>
-        <Button v-if="!isMobile" variant="outline" size="sm" @click="showCreditDialog">
-          {{ uiCopy.buyCredits }}
-        </Button>
       </div>
     </header>
     <WorkspaceGuide v-if="guideOpen" ref="workspaceGuide" :locale="locale" :mobile="isMobile" :motion="running"
-      :has-mesh="!!meshInfo" :loading="loading || exportingPackage || reapplyingConnectors || splitAuthorizing" :load-project="loadGuideProject"
+      :has-mesh="!!meshInfo" :loading="loading || exportingPackage || reapplyingConnectors || splitting" :load-project="loadGuideProject"
       :initial-project="initialGuideProject" :split-mode="splitMode" @dismiss="closeGuide" @reveal="revealGuideSection" />
     <div class="workspace-grid">
       <section class="col-center">
@@ -159,6 +130,7 @@
             :labels="uiCopy.partList"
             @select="onSelectChunk"
           />
+          <AdPlacement placement="below-parts" :locale="locale" />
         </section>
 
         <section class="col-right">
@@ -170,7 +142,7 @@
             <ScaleConfig data-guide="scale" v-model="scaleInput" :enabled="!!meshInfo" :loading="loading" :mesh-info="meshInfo" :labels="uiCopy.scaleConfig" @apply="onScaleApply" />
           </AccordionSection>
           <AccordionSection :title="uiCopy.splitConfig.title" :icon="LayersIcon" :open="openSection === 'split'" @toggle="toggleSection('split')">
-            <SplitConfig data-guide="cut" ref="splitConfigRef" :v="buildVolume" :ok="canSplitMesh" :loading="splitAuthorizing || loading || reapplyingConnectors || exportingPackage" :progress-label="progressLabel" :divisions="divisions" :labels="uiCopy.splitConfig" :show-split-button="false"
+            <SplitConfig data-guide="cut" ref="splitConfigRef" :v="buildVolume" :ok="canSplitMesh" :loading="splitting || loading || reapplyingConnectors || exportingPackage" :progress-label="progressLabel" :divisions="divisions" :labels="uiCopy.splitConfig" :show-split-button="false"
               v-model:mode="splitMode" :plane-config="planeConfig" :plane-ready="planeReady" :err="splitMode === 'plane' ? cutError : ''"
               @plane-target="selectPlaneTarget" @plane-setting="setPlaneSetting" @pick-point="togglePointPlacement" @center-plane="centerPlane" @draw-line="toggleLinePlacement" @undo-cut="undoLastCut"
               :color-boundary-available="meshInfo?.hasColor" :boundary-candidates="boundaryCandidates" :selected-boundary-id="selectedBoundaryId" @analyze-boundaries="onAnalyzeBoundaries" @select-boundary="selectBoundary" @split="onSplit" />
@@ -179,14 +151,14 @@
         <template v-else>
           <BuildVolumeConfig data-guide="volume" v-model="buildVolume" :labels="uiCopy.buildVolume" />
           <ScaleConfig data-guide="scale" v-model="scaleInput" :enabled="!!meshInfo" :loading="loading" :mesh-info="meshInfo" :labels="uiCopy.scaleConfig" @apply="onScaleApply" />
-          <SplitConfig data-guide="cut" :v="buildVolume" :ok="canSplitMesh" :loading="splitAuthorizing || loading || reapplyingConnectors || exportingPackage" :progress-label="progressLabel" :divisions="divisions" :labels="uiCopy.splitConfig"
+          <SplitConfig data-guide="cut" :v="buildVolume" :ok="canSplitMesh" :loading="splitting || loading || reapplyingConnectors || exportingPackage" :progress-label="progressLabel" :divisions="divisions" :labels="uiCopy.splitConfig"
               v-model:mode="splitMode" :plane-config="planeConfig" :plane-ready="planeReady" :err="splitMode === 'plane' ? cutError : ''"
               @plane-target="selectPlaneTarget" @plane-setting="setPlaneSetting" @pick-point="togglePointPlacement" @center-plane="centerPlane" @draw-line="toggleLinePlacement" @undo-cut="undoLastCut"
               :color-boundary-available="meshInfo?.hasColor" :boundary-candidates="boundaryCandidates" :selected-boundary-id="selectedBoundaryId" @analyze-boundaries="onAnalyzeBoundaries" @select-boundary="selectBoundary" @split="onSplit" />
           <ExportPanel data-guide="export"
             :has-chunks="chunks.length > 0 && canSplitMesh"
-            :loading="loading || exportingPackage || reapplyingConnectors || splitAuthorizing"
-            :cost="exportCost"
+            :loading="loading || exportingPackage || reapplyingConnectors || splitting"
+            :error="exportError"
             :labels="uiCopy.exportPanel"
             @export-package="onExportPackage"
           />
@@ -198,112 +170,23 @@
       v-if="isMobile"
       :can-split="canSplitMesh && (splitMode !== 'plane' || planeReady)"
       :has-chunks="chunks.length > 0 && canSplitMesh"
-      :loading="loading || exportingPackage || splitAuthorizing || reapplyingConnectors"
+      :loading="loading || exportingPackage || splitting || reapplyingConnectors"
       :progress-label="progressLabel"
-      :cost="exportCost"
+      :error="exportError"
       :labels="splitMode === 'plane' ? { ...uiCopy.mobileActionBar, splitMesh: uiCopy.splitConfig.plane.cut } : uiCopy.mobileActionBar"
       @split="onMobileSplit"
       @export-package="onExportPackage"
     />
-    <dialog ref="creditDialog" aria-labelledby="credit-heading" class="credit-modal" @click.self="closeCreditDialog">
-      <div class="credit-modal__panel">
-        <header class="credit-modal__head">
-          <div>
-            <p class="credit-modal__eyebrow">
-              <CoinsIcon :size="13" :stroke-width="1.75" class="coin-icon" />
-              {{ uiCopy.credits }}
-            </p>
-            <h2 id="credit-heading">{{ uiCopy.getCredits }}</h2>
-            <p class="credit-modal__sub">{{ uiCopy.creditSub }}</p>
-          </div>
-          <button class="credit-modal__close" type="button" :aria-label="uiCopy.close" @click="closeCreditDialog">
-            <XIcon :size="16" :stroke-width="1.75" />
-          </button>
-        </header>
-
-        <div class="credit-modal__free">
-          <span>{{ uiCopy.freeThisMonth }}</span>
-          <span class="credit-modal__free-val">{{ creditAccount.freeRemaining }} / {{ creditAccount.freeLimit }}</span>
-        </div>
-
-        <p v-if="creditShortfall" class="credit-modal__sub">{{ uiCopy.insufficientCredits }}</p>
-        <p v-if="creditError" class="text-sm text-destructive">{{ creditError }}</p>
-
-        <div v-if="creditPricing.creditPacks.length" class="credit-pack-list">
-          <a v-for="pack in creditPricing.creditPacks" :key="pack.sku" :href="productUrl(pack)" class="credit-pack-card"
-            target="_blank" rel="noopener" aria-describedby="store-checkout-hint" @click="storeVisited = true">
-            <span class="credit-pack-card__eyebrow">{{ pack.name }}</span>
-            <span class="credit-pack-card__credits">{{ pack.credits }} {{ uiCopy.credits }}</span>
-            <span class="credit-pack-card__price">
-              {{ formatPrice(pack.priceCents, pack.currency) }}
-              <small>{{ pricePerCredit(pack) }} / {{ uiCopy.exportUnit }}</small>
-            </span>
-            <span class="credit-pack-card__cta">{{ uiCopy.buyCredits }}</span>
-          </a>
-          <p id="store-checkout-hint" class="credit-modal__sub">{{ uiCopy.checkoutHint }}</p>
-          <p class="credit-modal__currency-note">
-            {{ uiCopy.pricesIn }} {{ creditPricing.creditPacks[0].currency }} {{ uiCopy.viaStore }}
-          </p>
-        </div>
-        <p v-else class="text-sm text-muted-foreground">
-          {{ uiCopy.creditPacksLoading }}
-        </p>
-        <div v-if="storeVisited" class="credit-check-balance">
-          <p role="status">{{ uiCopy.balanceAfterCheckout(Number(creditAccount.paidCredits || 0)) }}</p>
-          <Button variant="outline" :disabled="checkingBalance" @click="checkStoreBalance">{{ uiCopy.checkBalance }}</Button>
-        </div>
-      </div>
-    </dialog>
-    <dialog ref="loginDialog" class="credit-modal login-modal" aria-labelledby="export-login-title"
-      aria-describedby="export-login-instructions" @click.self="closeLoginDialog" @close="restoreExportFocus">
-      <div class="credit-modal__panel login-modal__panel">
-        <header class="credit-modal__head">
-          <div>
-            <p class="credit-modal__eyebrow">
-              <CoinsIcon :size="13" :stroke-width="1.75" class="coin-icon" />
-              {{ uiCopy.loginRequired.eyebrow }}
-            </p>
-            <h2 id="export-login-title">{{ uiCopy.loginRequired.title }}</h2>
-            <p id="export-login-instructions" class="credit-modal__sub">{{ uiCopy.loginRequired.body }}</p>
-          </div>
-          <button class="credit-modal__close" type="button" :aria-label="uiCopy.close" @click="closeLoginDialog">
-            <XIcon :size="16" :stroke-width="1.75" />
-          </button>
-        </header>
-        <div class="login-modal__benefits">
-          <div v-for="benefit in uiCopy.loginRequired.benefits(creditPricing.freeGenerationsPerMonth)" :key="benefit">
-            <span class="login-modal__check">✓</span>
-            <span>{{ benefit }}</span>
-          </div>
-        </div>
-        <div class="login-modal__actions">
-          <Button as-child class="justify-center">
-            <a ref="exportLoginLink" :href="exportSignInUrl" target="_blank" rel="noopener"
-              @click="loginStarted = true">{{ uiCopy.loginRequired.cta }}</a>
-          </Button>
-          <Button v-if="loginStarted" variant="outline" :disabled="checkingLogin" @click="checkExportLogin">
-            {{ uiCopy.loginRequired.check }}
-          </Button>
-          <Button variant="outline" class="justify-center" @click="closeLoginDialog">
-            {{ uiCopy.loginRequired.keepReviewing }}
-          </Button>
-        </div>
-        <p v-if="loginStarted" class="credit-modal__sub" role="status">
-          {{ checkingLogin ? uiCopy.loginRequired.checking : uiCopy.loginRequired[loginMessage] }}
-        </p>
-      </div>
-    </dialog>
     <RepairConfirmDialog v-if="repairPreview" :preview="repairPreview" :labels="uiCopy.repairDialog" @confirm="acceptRepair" />
   </main>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Compass, Coins as CoinsIcon, Loader2 as Loader2Icon, X as XIcon, Sun as SunIcon, Moon as MoonIcon, Tags as TagsIcon, Box as BoxIcon, Ruler as RulerIcon, Layers2 as LayersIcon } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Compass, Sun as SunIcon, Moon as MoonIcon, Tags as TagsIcon, Box as BoxIcon, Ruler as RulerIcon, Layers2 as LayersIcon } from '@lucide/vue'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { useMeshProcessor } from './composables/useMeshProcessor'
-import { useCredits } from './composables/useCredits'
 import { useIsMobile } from './composables/useIsMobile'
 import logoWordmarkBlack from './assets/logos/maliev-wordmark-black.svg'
 import logoWordmarkWhite from './assets/logos/maliev-wordmark-white.svg'
@@ -314,6 +197,7 @@ import BuildVolumeConfig from './components/BuildVolumeConfig.vue'
 import SplitConfig from './components/SplitConfig.vue'
 import RepairConfirmDialog from './components/RepairConfirmDialog.vue'
 import ThreePreview from './components/ThreePreview.vue'
+import AdPlacement from './components/AdPlacement.vue'
 import PartList from './components/PartList.vue'
 import ExportPanel from './components/ExportPanel.vue'
 import NonManifoldErrorDialog from './components/NonManifoldErrorDialog.vue'
@@ -327,10 +211,8 @@ import PublicLanding from './components/PublicLanding.vue'
 import WorkspaceGuide from './components/WorkspaceGuide.vue'
 import { guideProjects, readGuideProject } from './lib/guideProjects'
 import { calculateAutoDivisions } from './mesh/splitPlanning'
-import { exportIdempotencyKey, planeCutIdentity } from './lib/exportIdentity'
 import { usePlaneEditor } from './composables/usePlaneEditor'
 import { en as planeEnglish, th as planeThai } from './mesh/planeLabels'
-import { buildCustomerLoginUrl, STOREFRONT_BASE_PATH, signInReturnPath } from './auth/customerLogin'
 import pkg from '../package.json'
 
 // Shown small in the canvas corner so we can see at a glance which release is
@@ -353,27 +235,25 @@ function onMobileSplit() {
 const {
   meshInfo, meshGeometry, previewMeshGeometry, previewInfo, chunks, previewChunks,
   connectorPositions, reapplyingConnectors, problemEdges,
-  boundaryCandidates, selectedBoundaryId, resolvedAlignment,
+  boundaryCandidates, selectedBoundaryId,
   loading, progressLabel, setProgressLabels, repairPreview, acceptRepair, error, scaleFactor, buildVolume,
   canAttemptVoxelRepair, voxelRepairRunning, voxelRepairProgress, runAdvancedRepair, cancelAdvancedRepair,
-  loadStl, loadMesh, analyzeSplitBoundaries, selectBoundary, splitSelectedBoundary, cutWithPlane, canUndoCut, undoPlaneCut, setScaleFactor, split, updateConnectorPosition,
-  prepareExport, buildExportPackage, saveBlob, clearProblemEdges,
+  loadMesh, analyzeSplitBoundaries, selectBoundary, splitSelectedBoundary, cutWithPlane, canUndoCut, undoPlaneCut, setScaleFactor, split, updateConnectorPosition,
+  buildExportPackage, saveBlob, clearProblemEdges,
 } = useMeshProcessor()
 
-const credits = useCredits()
-const creditAccount = credits.account
-const creditPricing = credits.pricing
-const creditError = credits.error
-const creditLoading = credits.loading
-const hasCreditAccount = credits.hasAccountData
 const shopifyStoreDomain = import.meta.env.VITE_SHOPIFY_STORE_DOMAIN || ''
-const storefrontBasePath = STOREFRONT_BASE_PATH
+const storefrontBasePath = '/tools/mesh-splitter'
 const currentPath = window.location.pathname.replace(/\/+$/, '')
-const showPublicLanding = currentPath === storefrontBasePath
-const launchUrl = `${storefrontBasePath}/app`
-const currentReturnPath = signInReturnPath(window.location, { basePath: storefrontBasePath, appPath: launchUrl })
-const storeHomeUrl = shopifyStoreDomain ? `https://${shopifyStoreDomain}/` : 'https://shop.maliev.com/'
+const editorPath = `${storefrontBasePath}/app`
+const prefix = currentPath.split('/')[1]
+const pathLocale = ['en', 'th'].includes(prefix) && [storefrontBasePath, editorPath].includes(currentPath.slice(3))
+  ? prefix : null
+const canonicalPath = pathLocale ? currentPath.slice(3) : currentPath
+const showPublicLanding = canonicalPath === storefrontBasePath
 const locale = ref(resolveInitialLocale())
+const launchUrl = computed(() => `${locale.value === 'th' ? '/th' : ''}${editorPath}`)
+const storeHomeUrl = computed(() => `https://${shopifyStoreDomain || 'shop.maliev.com'}/${locale.value === 'th' ? 'th' : ''}`)
 const requestedSample = new URLSearchParams(window.location.search).get('sample')
 const initialGuideProject = ref(guideProjects.find(project => project.id === requestedSample)?.id)
 const guideOpen = ref(Boolean(initialGuideProject.value) || !window.localStorage?.getItem('meshSplitterGuideDismissed'))
@@ -417,49 +297,22 @@ async function loadGuideProject(project) {
     pendingGuideImport = null
   }
 }
-const signInUrl = computed(() => buildCustomerLoginUrl({
-  returnPath: currentReturnPath,
-  storeHomeUrl,
-  fallbackPath: storefrontBasePath,
-}))
-const creditDialog = ref(null)
-const creditShortfall = ref(false)
-const storeVisited = ref(false)
-const checkingBalance = ref(false)
-const loginDialog = ref(null)
-const exportLoginLink = ref(null)
-const loginStarted = ref(false)
-const checkingLogin = ref(false)
-const loginMessage = ref('returnHere')
-const exportSignInReturn = currentPath === launchUrl && new URLSearchParams(window.location.search).get('export-return') === '1'
-const exportSignInUrl = computed(() => buildCustomerLoginUrl({
-  returnPath: `${launchUrl}?export-return=1&lang=${locale.value}`,
-  storeHomeUrl,
-}))
-let loginChannel
 const divisions = ref([2, 2, 1])
 const upAxis = ref('Z')
-const splitAuthorizing = ref(false)
+const splitting = ref(false)
 const showLabels = ref(true)
 const threePreviewRef = ref(null)
 const boundaryHoles = computed(() => problemEdges.value.filter(e => e.type !== 'nonManifold').length)
 const boundaryEdges = computed(() => problemEdges.value.filter(e => e.type !== 'nonManifold').reduce((sum, h) => sum + h.positions.length / 3, 0))
 const nonManifoldEdgeCount = computed(() => problemEdges.value.filter(e => e.type === 'nonManifold').length)
-// The split inputs that produced the current chunks. The build volume can be
-// edited after a split without re-splitting, so the value used for billing must
-// be captured at split time, not read live.
-const lastSplitContext = ref(null)
-// Export keys already charged this session -> their authorization. Lets repeat
-// downloads of the same configuration rebuild instantly with no second charge
-// (the backend is also idempotent on the key; this is the UX layer).
-const exportedAuthByKey = ref(new Map())
+const exportError = ref('')
 const exportingPackage = ref(false)
 const scaleInput = ref(1)
 const selectedChunkIndex = ref(null)
 const {
   mode: splitMode, plane: cutPlane, settings: planeSettings, anchor: planeAnchor, planeParts, target: planeTarget,
   sourceTarget, pickingCutPoint, drawingCutLine, missedLine, placeLine, toggleLinePlacement, selectTarget: selectPlaneTarget, placePoint, resetPosition: centerPlane,
-} = usePlaneEditor({ meshInfo, meshGeometry, chunks, selectedChunkIndex, scaleFactor, lastSplitContext })
+} = usePlaneEditor({ meshInfo, meshGeometry, chunks, selectedChunkIndex, scaleFactor })
 const planeReady = computed(() => !!cutPlane.value && !drawingCutLine.value && !pickingCutPoint.value)
 const planeConfig = computed(() => ({
   settings: planeSettings.value, parts: planeParts.value, target: planeTarget.value, picking: pickingCutPoint.value, anchor: planeAnchor.value,
@@ -485,13 +338,10 @@ const selectedPartIndex = computed(() => {
 })
 const appTranslations = {
   en: {
-    buyCredits: 'Buy credits',
     toggleTheme: 'Toggle light / dark theme',
     watertight: 'Watertight',
     awaitingMesh: 'Awaiting mesh',
     parts: 'parts',
-    free: 'free',
-    credits: 'credits',
     meshDetails: 'Mesh details',
     checkMesh: 'Check mesh',
     file: 'File',
@@ -520,18 +370,6 @@ const appTranslations = {
       adding: 'Adding connectors…',
       updating: 'Updating connectors…',
     },
-    close: 'Close',
-    getCredits: 'Get extra credits',
-    insufficientCredits: 'This is a new export. Your free exports and paid credits have been used.',
-    checkoutHint: 'The store opens in a new tab. After checkout, return here to use your credits.',
-    checkBalance: 'Check balance',
-    balanceAfterCheckout: count => `${count} paid ${count === 1 ? 'credit' : 'credits'} available`,
-    creditSub: 'Editing and splitting are free. Buy extra exports when you use your monthly allowance.',
-    freeThisMonth: 'Free this month',
-    pricesIn: 'Prices in',
-    viaStore: 'for the Thailand store.',
-    exportUnit: 'export',
-    creditPacksLoading: 'Credit packs load when connected to the MALIEV store.',
     repairDialog: {
       title: 'Mesh repair required',
       body: 'The mesh is not watertight and has been automatically repaired. Review the result below.',
@@ -635,47 +473,21 @@ const appTranslations = {
     exportPanel: {
       preparing: 'Preparing package...',
       downloadPackage: 'Download package (STL + PDF ZIP)',
-      costFree: 'Free ({n})',
-        costCredit: 'Uses 1 credit',
-        costRepeat: 'Free if previously exported',
-        costUnlocked: 'Already paid · re-download is free',
-        costSignIn: 'Sign in to export',
+      failed: 'Couldn’t create the package. Your split is still available. Try exporting again.',
+      noPrintableParts: 'These parts could not be repaired for printing. Repair the source mesh and split it again.',
+
     },
     mobileActionBar: {
       splitMesh: 'Split',
       export: 'Export',
       working: 'Working…',
     },
-    loginRequired: {
-      eyebrow: 'Free account required',
-      title: 'Sign in to export your split package',
-      body: 'Your split is ready. Sign in to download the labeled STL files and assembly guide.',
-      benefits: count => [
-        `${count} free exports every month`,
-        'Keep your credits connected to your Shopify customer account',
-        'Your model and cut parts stay open in this tab',
-      ],
-      cta: 'Sign in (new tab)',
-      keepReviewing: 'Keep reviewing',
-      check: 'Check sign-in',
-      checking: 'Checking sign-in…',
-      returnHere: 'Finish signing in, then return to this tab to download your parts.',
-      pending: 'You’re still signed out. Finish signing in or try again.',
-      unavailable: 'Couldn’t check your account. Try checking again.',
-      signedIn: 'You’re signed in',
-      unconfirmed: 'Sign-in could not be confirmed',
-      returnToModel: 'Switch back to the tab with your model to continue your export.',
-      closeTab: 'Close this tab',
-    },
   },
   th: {
-    buyCredits: 'ซื้อเครดิต',
     toggleTheme: 'สลับธีมสว่าง / มืด',
     watertight: 'ปิดผิวสมบูรณ์',
     awaitingMesh: 'รอไฟล์',
     parts: 'ชิ้น',
-    free: 'ฟรี',
-    credits: 'เครดิต',
     meshDetails: 'รายละเอียดเมช',
     checkMesh: 'ตรวจสอบเมช',
     file: 'ไฟล์',
@@ -704,18 +516,6 @@ const appTranslations = {
       adding: 'กำลังเพิ่มตัวต่อ…',
       updating: 'กำลังอัปเดตตัวต่อ…',
     },
-    close: 'ปิด',
-    getCredits: 'ซื้อเครดิตเพิ่ม',
-    insufficientCredits: 'แพ็กเกจนี้ยังไม่เคยส่งออก และคุณใช้สิทธิ์ส่งออกฟรีกับเครดิตที่มีครบแล้ว',
-    checkoutHint: 'ร้านค้าจะเปิดในแท็บใหม่ หลังชำระเงินให้กลับมาที่แท็บนี้เพื่อใช้เครดิต',
-    checkBalance: 'ตรวจสอบยอดเครดิต',
-    balanceAfterCheckout: count => `เครดิตที่ซื้อคงเหลือ ${count} เครดิต`,
-    creditSub: 'แก้ไขและแบ่งชิ้นงานได้ฟรี เมื่อใช้สิทธิ์ส่งออกประจำเดือนครบแล้ว ซื้อเครดิตเพิ่มได้ตามต้องการ',
-    freeThisMonth: 'ฟรีเดือนนี้',
-    pricesIn: 'ราคาเป็น',
-    viaStore: 'สำหรับร้านค้าในประเทศไทย',
-    exportUnit: 'การส่งออก',
-    creditPacksLoading: 'แพ็กเครดิตจะโหลดเมื่อเชื่อมต่อร้าน MALIEV',
     repairDialog: {
       title: 'จำเป็นต้องซ่อมเมช',
       body: 'เมชไม่ปิดผิว ระบบได้ซ่อมอัตโนมัติแล้ว ตรวจสอบผลลัพธ์ด้านล่าง',
@@ -820,37 +620,14 @@ const appTranslations = {
     exportPanel: {
       preparing: 'กำลังเตรียมแพ็กเกจ...',
       downloadPackage: 'ดาวน์โหลดแพ็กเกจ (STL + PDF ZIP)',
-      costFree: 'ฟรี ({n})',
-        costCredit: 'ใช้ 1 เครดิต',
-        costRepeat: 'ฟรีหากเคยส่งออกแล้ว',
-        costUnlocked: 'ชำระแล้ว · ดาวน์โหลดซ้ำฟรี',
-        costSignIn: 'เข้าสู่ระบบเพื่อส่งออก',
+      failed: 'สร้างแพ็กเกจไม่สำเร็จ ชิ้นส่วนที่แบ่งไว้ยังอยู่ กรุณาลองส่งออกอีกครั้ง',
+      noPrintableParts: 'ซ่อมชิ้นส่วนให้พร้อมพิมพ์ไม่ได้ กรุณาซ่อมโมเดลต้นฉบับแล้วแบ่งชิ้นส่วนอีกครั้ง',
+
     },
     mobileActionBar: {
       splitMesh: 'แยก',
       export: 'ส่งออก',
       working: 'กำลังทำงาน…',
-    },
-    loginRequired: {
-      eyebrow: 'ต้องมีบัญชีฟรี',
-      title: 'เข้าสู่ระบบเพื่อส่งออกไฟล์',
-      body: 'แบ่งชิ้นงานเรียบร้อยแล้ว เข้าสู่ระบบเพื่อดาวน์โหลดไฟล์ STL ของแต่ละชิ้นพร้อมคู่มือประกอบ',
-      benefits: count => [
-        `ส่งออกฟรี ${count} ครั้งทุกเดือน`,
-        'เครดิตผูกกับบัญชีลูกค้า Shopify ของคุณ',
-        'โมเดลและชิ้นส่วนที่ตัดยังเปิดอยู่ในแท็บนี้',
-      ],
-      cta: 'เข้าสู่ระบบในแท็บใหม่',
-      keepReviewing: 'กลับไปตรวจสอบต่อ',
-      check: 'ตรวจสอบการเข้าสู่ระบบ',
-      checking: 'กำลังตรวจสอบการเข้าสู่ระบบ…',
-      returnHere: 'เข้าสู่ระบบให้เสร็จ แล้วกลับมาที่แท็บนี้เพื่อดาวน์โหลดชิ้นส่วน',
-      pending: 'ยังไม่ได้เข้าสู่ระบบ กรุณาเข้าสู่ระบบให้เสร็จหรือลองอีกครั้ง',
-      unavailable: 'ตรวจสอบบัญชีไม่สำเร็จ กรุณาลองตรวจสอบอีกครั้ง',
-      signedIn: 'เข้าสู่ระบบเรียบร้อยแล้ว',
-      unconfirmed: 'ยังยืนยันการเข้าสู่ระบบไม่ได้',
-      returnToModel: 'กลับไปที่แท็บที่เปิดโมเดลไว้เพื่อส่งออกชิ้นงานต่อ',
-      closeTab: 'ปิดแท็บนี้',
     },
   },
 }
@@ -867,7 +644,7 @@ const visibleError = computed(() => {
   // status. Errors unrelated to problem edges (e.g. an invalid file) still
   // show normally — they have nothing else explaining them.
   if (problemEdges.value.length > 0) return ''
-  return error.value || (hasCreditAccount.value ? creditError.value : '') || ''
+  return exportError.value ? '' : error.value || ''
 })
 // When the mesh itself failed to become watertight at load (basic repair
 // failed outright), the mesh genuinely cannot be split — dismissing the
@@ -881,21 +658,6 @@ const canDismissProblemEdges = computed(() => meshInfo.value?.is_watertight !== 
 // automatic repair, so a mesh that is still non-watertight is non-repairable —
 // splitting it would just fail, so Split (and therefore Export) stay disabled.
 const canSplitMesh = computed(() => !!meshInfo.value && !!meshInfo.value.is_watertight)
-const showCreditSpinner = computed(() => creditLoading.value && !hasCreditAccount.value)
-const creditChipText = computed(() => {
-  if (showCreditSpinner.value) return uiCopy.value.credits
-  const freeRemaining = Number(creditAccount.value.freeRemaining ?? creditPricing.value.freeGenerationsPerMonth ?? 0)
-  if (hasCreditAccount.value) {
-    const paidCredits = Number(creditAccount.value.paidCredits ?? Math.max(0, (creditAccount.value.availableGenerations ?? 0) - freeRemaining))
-    return `${freeRemaining} ${uiCopy.value.free} · ${paidCredits} ${uiCopy.value.credits}`
-  }
-  return `${freeRemaining} ${uiCopy.value.free}`
-})
-const creditChipTitle = computed(() => {
-  if (showCreditSpinner.value) return uiCopy.value.credits
-  if (hasCreditAccount.value) return `${uiCopy.value.free} / ${uiCopy.value.credits}`
-  return uiCopy.value.free
-})
 const previewFaceSummary = computed(() => {
   if (!previewInfo.value?.optimized) return ''
   return `${formatWhole(previewInfo.value.previewFaces)} / ${formatWhole(previewInfo.value.originalFaces)}`
@@ -903,36 +665,6 @@ const previewFaceSummary = computed(() => {
 const previewStatusTitle = computed(() => {
   if (!previewInfo.value?.optimized) return ''
   return `${formatWhole(previewInfo.value.previewFaces)} ${uiCopy.value.previewFaces}; ${formatWhole(previewInfo.value.originalFaces)} ${uiCopy.value.printFaces}`
-})
-const exportRequiresLogin = computed(() => import.meta.env.VITE_CREDITS_ENFORCEMENT === 'required' && !hasCreditAccount.value)
-const currentExportKey = computed(() => {
-  if (!chunks.value.length || !lastSplitContext.value) return ''
-  return exportIdempotencyKey({
-    format: 'package',
-    meshInfo: meshInfo.value,
-    scaleFactor: scaleFactor.value,
-    buildVolume: lastSplitContext.value.buildVolume,
-    connectorConfig: lastSplitContext.value.connectorConfig,
-    splitOptions: lastSplitContext.value.splitOptions,
-  })
-})
-const exportAlreadyUnlocked = computed(() => Boolean(currentExportKey.value) && exportedAuthByKey.value.has(currentExportKey.value))
-// Total exports this account can still produce (free allowance + paid credits).
-// Only meaningful once we actually have the account's data.
-const availableExports = computed(() => {
-  const acc = creditAccount.value
-  const free = Number(acc.freeRemaining ?? 0)
-  const paid = Number(acc.paidCredits ?? Math.max(0, (acc.availableGenerations ?? 0) - free))
-  return free + paid
-})
-const exportCost = computed(() => {
-  const copy = uiCopy.value.exportPanel
-  if (exportAlreadyUnlocked.value) return { kind: 'unlocked', label: copy.costUnlocked }
-  if (exportRequiresLogin.value) return { kind: 'login', label: copy.costSignIn }
-  const free = Number(creditAccount.value.freeRemaining ?? 0)
-  if (free > 0) return { kind: 'free', label: copy.costFree.replace('{n}', free) }
-  if (hasCreditAccount.value && availableExports.value <= 0) return { kind: 'repeat', label: copy.costRepeat }
-  return { kind: 'credit', label: copy.costCredit }
 })
 const previewDims = computed(() => {
   const bounds = meshInfo.value?.bounds
@@ -944,37 +676,13 @@ const previewDims = computed(() => {
   return ''
 })
 
-onMounted(async () => {
-  if (!showPublicLanding) {
-    if (typeof BroadcastChannel !== 'undefined') {
-      loginChannel = new BroadcastChannel('mesh-splitter-export-sign-in')
-      loginChannel.onmessage = event => {
-        if (event.data === 'check-account') checkExportLogin()
-      }
-    }
-    window.addEventListener('focus', onWorkspaceReturn)
-    document.addEventListener('visibilitychange', onWorkspaceVisibility)
-  }
-  try {
-    await (showPublicLanding ? credits.refreshPublic() : credits.refresh())
-    if (exportSignInReturn && hasCreditAccount.value) loginChannel?.postMessage('check-account')
-  } catch {
-    // The credit panel shows the authorization error.
-  }
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('focus', onWorkspaceReturn)
-  document.removeEventListener('visibilitychange', onWorkspaceVisibility)
-  loginChannel?.close()
-  loginChannel = null
-})
-
 function resolveInitialLocale() {
   const queryLocale = new URLSearchParams(window.location.search).get('lang')
   if (['en', 'th'].includes(queryLocale)) {
     window.localStorage?.setItem('meshSplitterLocale', queryLocale)
     return queryLocale
   }
+  if (pathLocale) return pathLocale
   const storedLocale = window.localStorage?.getItem('meshSplitterLocale')
   const browserLocale = navigator.language?.toLowerCase().startsWith('th') ? 'th' : 'en'
   return ['en', 'th'].includes(storedLocale) ? storedLocale : browserLocale
@@ -1005,9 +713,25 @@ watch(theme, (value) => {
 function toggleLocale() {
   locale.value = locale.value === 'th' ? 'en' : 'th'
   window.localStorage?.setItem('meshSplitterLocale', locale.value)
+  const url = new URL(window.location.href)
+  if (showPublicLanding || canonicalPath === editorPath) {
+    url.pathname = `${locale.value === 'th' ? '/th' : ''}${canonicalPath}`
+  }
+  url.searchParams.set('lang', locale.value)
+  window.history.replaceState(window.history.state, '', url)
 }
 
-watch(locale, () => {
+watch(locale, (language) => {
+  document.documentElement.lang = language
+  document.title = language === 'th'
+    ? 'MeshSplitter — แบ่งโมเดล STL และ 3MF สำหรับพิมพ์ 3 มิติฟรี'
+    : 'MeshSplitter — free STL and 3MF cutting for 3D printing'
+  const description = document.querySelector('meta[name="description"]')
+  if (language === 'th') {
+    description?.setAttribute('content', 'แบ่งโมเดลให้พอดีกับพื้นที่พิมพ์ ลากเส้นตัด ตรวจดูชิ้นส่วน แล้วดาวน์โหลดไฟล์ STL พร้อมคู่มือประกอบได้ฟรี')
+  } else {
+    description?.setAttribute('content', 'Split a model to fit your 3D printer. Draw a cut, inspect the parts and download labeled STL files and an assembly guide for free.')
+  }
   setProgressLabels(uiCopy.value.progress)
 }, { immediate: true })
 
@@ -1027,11 +751,13 @@ watch(buildVolume, (bv) => {
 async function onUpload(files) {
   // If a file is dropped while a sample is opening, the user's upload wins.
   if (pendingGuideImport) await pendingGuideImport.catch(() => {})
+  exportError.value = ''
   selectedChunkIndex.value = null
   await loadMesh(Array.isArray(files) ? files : [files])
 }
 
 function onScaleApply(value) {
+  exportError.value = ''
   setScaleFactor(value)
 }
 
@@ -1044,25 +770,20 @@ async function onAnalyzeBoundaries(mode) {
 }
 
 async function onSplit(volume, gridDivisions, connectorConfig, splitOptions = { mode: 'build-volume' }) {
-  if (splitAuthorizing.value || loading.value || reapplyingConnectors.value || exportingPackage.value) return
-  splitAuthorizing.value = true
+  if (splitting.value || loading.value || reapplyingConnectors.value || exportingPackage.value) return
+  exportError.value = ''
+  splitting.value = true
   await new Promise(r => setTimeout(r, 0))
   try {
     if (splitOptions.mode === 'plane') {
       const plane = cutPlane.value
       if (!planeReady.value) return
       const target = sourceTarget.value ? null : planeTarget.value
-      // A grid or boundary parent can already contain moved pockets and loose
-      // keys. Include their realized placement alongside its export identity.
-      const previous = target === null ? '' : (lastSplitContext.value?.splitOptions.cutIdentity
-        || JSON.stringify([currentExportKey.value, connectorPositions.value.map(entry => entry.position)]))
       const beforeCut = {
-        context: lastSplitContext.value, target: planeTarget.value, settings: { ...planeSettings.value },
+        target: planeTarget.value, settings: { ...planeSettings.value },
         anchor: planeAnchor.value ? { ...planeAnchor.value } : null,
       }
-      const cutIdentity = planeCutIdentity(previous, target, plane)
       if (!await cutWithPlane(plane, target, beforeCut)) return
-      splitOptions = { mode: 'plane', cutIdentity }
       selectPlaneTarget(null)
       centerPlane()
     } else {
@@ -1072,26 +793,21 @@ async function onSplit(volume, gridDivisions, connectorConfig, splitOptions = { 
       if (!result) return
     }
     selectedChunkIndex.value = null
-    lastSplitContext.value = {
-      buildVolume: [...volume],
-      connectorConfig: { ...(connectorConfig || { type: 'None' }), ...(resolvedAlignment.value ? { resolvedAlignment: resolvedAlignment.value } : {}) },
-      splitOptions: { ...splitOptions },
-    }
   } catch (error) {
     if (splitOptions.mode === 'plane') {
       planeFailure.value = error.message
       if (isMobile.value) openSection.value = 'split'
     }
   } finally {
-    splitAuthorizing.value = false
+    splitting.value = false
   }
 }
 
 async function undoLastCut() {
-  if (splitAuthorizing.value || exportingPackage.value) return
+  if (splitting.value || exportingPackage.value) return
   const saved = undoPlaneCut()
   if (!saved) return
-  lastSplitContext.value = saved.context
+  exportError.value = ''
   selectPlaneTarget(saved.target)
   centerPlane()
   await nextTick()
@@ -1115,7 +831,7 @@ function onConnectorDragStart(id) {
 }
 
 function onConnectorDragEnd(id, position) {
-  if (splitMode.value === 'plane' || splitAuthorizing.value || loading.value || exportingPackage.value) return
+  if (splitMode.value === 'plane' || splitting.value || loading.value || exportingPackage.value) return
   updateConnectorPosition(id, position)
 }
 
@@ -1126,183 +842,22 @@ function dismissProblemEdges() {
   clearProblemEdges()
 }
 
-function productUrl(pack) {
-  const prefix = locale.value === 'th' ? '/th' : ''
-  const path = `${prefix}/products/${pack.handle}`
-  return shopifyStoreDomain ? `https://${shopifyStoreDomain}${path}` : path
-}
-
-function pricePerCredit(pack) {
-  const credits = Number(pack.credits) || 1
-  return formatPrice(Math.round(Number(pack.priceCents) / credits), pack.currency)
-}
-
-function formatPrice(priceCents, currency) {
-  return new Intl.NumberFormat(locale.value === 'th' ? 'th-TH' : 'en-US', {
-    style: 'currency',
-    currency: currency || 'USD',
-  }).format(priceCents / 100)
-}
-
 function formatWhole(value) {
   return Number(value || 0).toLocaleString()
 }
 
-function showCreditDialog() {
-  creditShortfall.value = false
-  creditDialog.value?.showModal()
-}
-
-function closeCreditDialog() {
-  creditDialog.value?.close()
-}
-
-function showLoginDialog() {
-  loginMessage.value = 'returnHere'
-  loginDialog.value?.showModal()
-  exportLoginLink.value?.focus()
-  if (loginStarted.value) checkExportLogin()
-}
-
-function closeLoginDialog() {
-  loginDialog.value?.close()
-}
-
-function restoreExportFocus() {
-  const selector = isMobile.value ? '[data-testid="bar-export"]' : '[data-guide="export"] button'
-  document.querySelector(selector)?.focus({ preventScroll: true })
-}
-
-function closeSignInTab() {
-  window.close()
-}
-
-function onWorkspaceVisibility() {
-  if (document.visibilityState === 'visible') onWorkspaceReturn()
-}
-
-function onWorkspaceReturn() {
-  checkExportLogin()
-  if (storeVisited.value) checkStoreBalance()
-}
-
-async function checkStoreBalance() {
-  if (checkingBalance.value) return
-  checkingBalance.value = true
-  try {
-    await credits.refresh()
-    if (availableExports.value > 0) creditShortfall.value = false
-    if (!creditDialog.value?.open) storeVisited.value = false
-  } catch {
-    // The purchase dialog displays the account API error and offers another check.
-  } finally {
-    checkingBalance.value = false
-  }
-}
-
-async function checkExportLogin() {
-  if (!loginStarted.value || checkingLogin.value) return
-  checkingLogin.value = true
-  try {
-    // Tab notifications only prompt a fresh check against the signed account API.
-    await credits.refresh()
-    if (hasCreditAccount.value) {
-      loginStarted.value = false
-      if (loginDialog.value?.open) closeLoginDialog()
-    } else {
-      loginMessage.value = 'pending'
-    }
-  } catch {
-    loginMessage.value = 'unavailable'
-  } finally {
-    checkingLogin.value = false
-  }
-}
-
-async function exportAfterCredit(format, buildFn) {
-  if (!chunks.value.length || reapplyingConnectors.value || splitAuthorizing.value || loading.value || exportingPackage.value) return
-  const key = currentExportKey.value
-
-  // Same configuration already paid for this session: rebuild and download
-  // again with no second charge (skip both consume and complete).
-  if (key && exportedAuthByKey.value.has(key)) {
-    exportingPackage.value = true
-    try {
-      const { blob, filename } = await buildFn({ authorization: exportedAuthByKey.value.get(key), locale: locale.value })
-      saveBlob(blob, filename)
-    } finally {
-      exportingPackage.value = false
-    }
-    return
-  }
-
-  if (exportRequiresLogin.value) {
-    showLoginDialog()
-    return
-  }
-
+async function onExportPackage() {
+  if (!chunks.value.length || !canSplitMesh.value || loading.value || splitting.value || reapplyingConnectors.value || exportingPackage.value) return
   exportingPackage.value = true
+  exportError.value = ''
   try {
-    // Repair + validate the parts BEFORE charging. If nothing can be exported,
-    // prepareExport throws (its message is surfaced via the composable error
-    // state) and we return without spending a credit. Repairable/false-positive
-    // parts are healed here; genuinely broken ones are isolated so a single bad
-    // part never blocks the rest of the download.
-    let prepared
-    try {
-      prepared = await prepareExport()
-    } catch {
-      return
-    }
-
-    const metadata = {
-      filename: meshInfo.value?.filename,
-      format,
-      divisions: divisions.value,
-      buildVolume: lastSplitContext.value?.buildVolume ?? buildVolume.value,
-      chunkCount: prepared.exportable.length,
-      isolatedParts: prepared.failed.map((part) => part.label),
-    }
-    // Even a zero-balance account can already own this exact split.
-    let transaction
-    try {
-      transaction = await credits.consumeExport({ idempotencyKey: key, metadata })
-    } catch (failure) {
-      if (failure.status !== 402) throw failure
-      showCreditDialog()
-      creditShortfall.value = true
-      return
-    }
-    const authorization = transaction.authorization
-    if (import.meta.env.VITE_CREDITS_ENFORCEMENT === 'required' && !authorization?.token) {
-      throw new Error('Export authorization is unavailable')
-    }
-    // Charge is recorded against this key now; cache the authorization so repeat
-    // downloads of the same configuration are free re-builds.
-    if (key) exportedAuthByKey.value = new Map(exportedAuthByKey.value).set(key, authorization)
-
-    const { blob, filename } = await buildFn({
-      authorization,
-      transaction,
-      locale: locale.value,
-      preparedExportable: prepared.exportable,
-      preparedFailed: prepared.failed,
-    })
-    await credits.completeExport({
-      authorizationToken: authorization?.token,
-      metadata: {
-        ...metadata,
-        packageFilename: filename,
-        packageBytes: blob.size,
-      },
-    })
+    const { blob, filename } = await buildExportPackage({ locale: locale.value })
     saveBlob(blob, filename)
+  } catch (failure) {
+    const copy = uiCopy.value.exportPanel
+    exportError.value = failure.code === 'NO_EXPORTABLE_PARTS' ? copy.noPrintableParts : copy.failed
   } finally {
     exportingPackage.value = false
   }
-}
-
-function onExportPackage() {
-  return exportAfterCredit('package', buildExportPackage)
 }
 </script>

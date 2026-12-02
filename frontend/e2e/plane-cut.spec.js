@@ -81,7 +81,7 @@ async function downloadParts(page) {
   return Object.fromEntries(files)
 }
 
-test('recuts a grid part with its pockets, keeps the sibling and loose keys, and restores the paid package on undo', async ({ page }) => {
+test('recuts a grid part with its pockets, keeps the sibling and loose keys, and restores the original package on undo', async ({ page }) => {
   test.slow() // This scenario renders and downloads three complete assembly packages.
   await page.goto('/')
   await page.getByTestId('mesh-file-input').setInputFiles(model)
@@ -91,7 +91,6 @@ test('recuts a grid part with its pockets, keeps the sibling and loose keys, and
   const partsPanel = page.locator('.parts-panel')
   await expect(partsPanel).toContainText('3 total', { timeout: 20000 })
   const original = await downloadParts(page)
-  await expect(page.getByText('Already paid · re-download is free')).toBeVisible()
   const savedNames = Object.keys(original).filter(name => name.includes('P02-') || name.includes('Key-'))
   expect(savedNames).toHaveLength(2)
   await page.getByText('Cut plane', { exact: true }).click()
@@ -102,7 +101,6 @@ test('recuts a grid part with its pockets, keeps the sibling and loose keys, and
   await page.getByTestId('plane-tilt').fill('19')
   await page.getByRole('button', { name: 'Cut with plane', exact: true }).click()
   await expect(partsPanel).toContainText('4 total', { timeout: 20000 })
-  await expect(page.getByText('Already paid · re-download is free')).toHaveCount(0)
   const edited = await downloadParts(page)
   expect(Object.keys(edited)).toHaveLength(4)
   for (const name of savedNames) expect(edited[name].equals(original[name]), name).toBe(true)
@@ -114,7 +112,6 @@ test('recuts a grid part with its pockets, keeps the sibling and loose keys, and
 
   await page.getByRole('button', { name: 'Undo last cut' }).click()
   await expect(partsPanel).toContainText('3 total')
-  await expect(page.getByText('Already paid · re-download is free')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo last cut' })).toHaveCount(0)
   const restored = await downloadParts(page)
   expect(Object.keys(restored)).toEqual(Object.keys(original))
@@ -138,7 +135,7 @@ function closedVolume(stl) {
   return Math.abs(volume / 6)
 }
 
-test('keeps the paid manual split and its undo when a color-boundary connector cannot fit', async ({ page }) => {
+test('keeps the manual split and its undo when a color-boundary connector cannot fit', async ({ page }) => {
   test.slow() // Compare both exported packages, including their full-resolution STLs.
   await page.goto('/')
   const column = fileURLToPath(new URL('../src/assets/projects/folded-column.3mf', import.meta.url))
@@ -155,7 +152,6 @@ test('keeps the paid manual split and its undo when a color-boundary connector c
   await expect(split).toBeEnabled()
   await split.click()
   await expect(page.getByText('No safe square-taper alignment pocket fits this split boundary.')).toBeVisible()
-  await expect(page.getByText('Already paid · re-download is free')).toBeVisible()
   const restored = await downloadParts(page)
   expect(Object.keys(restored)).toEqual(Object.keys(original))
   for (const name of Object.keys(original)) expect(restored[name].equals(original[name]), name).toBe(true)

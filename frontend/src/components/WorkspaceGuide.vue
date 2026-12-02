@@ -81,7 +81,7 @@ const text = {
     run: ['Split the model', 'Choose an alignment connector, then run the split. The editor creates parts you can inspect before exporting.'],
     plane: ['Cut with the plane', 'Move the plane through the model, then choose Cut with plane. To cut again, choose a part as the next target.'],
     parts: ['Inspect the parts', 'Select a part in the list or on the model to isolate it. Select it again to bring the assembly back.'],
-    export: ['Download the package', 'After splitting, use the download control for the part STLs and PDF assembly guide. Review the export cost on the button.'],
+    export: ['Download the package', 'Download the part STLs and PDF assembly guide together. You can change the cut and export again for free.'],
   },
   th: {
     name: 'คู่มือพื้นที่ทำงาน', navigation: 'การนำทางในคู่มือ', welcome: 'ลองตัดโมเดลชิ้นแรก',
@@ -96,7 +96,7 @@ const text = {
     run: ['แบ่งโมเดล', 'เลือกตัวเชื่อมช่วยจัดแนวก่อนกดแบ่งโมเดล จากนั้นตรวจดูแต่ละชิ้นได้ก่อนส่งออก'],
     plane: ['ตัดด้วยระนาบ', 'เลื่อนระนาบให้ผ่านเนื้อโมเดลแล้วกดตัดด้วยระนาบ หากต้องการตัดอีกครั้ง ให้เลือกชิ้นงานที่จะตัดเป็นชิ้นถัดไป'],
     parts: ['ตรวจดูชิ้นส่วน', 'เลือกชิ้นส่วนจากรายการหรือบนโมเดลเพื่อดูเฉพาะชิ้นนั้น เลือกซ้ำเพื่อกลับไปดูโมเดลทั้งชุด'],
-    export: ['ดาวน์โหลดแพ็กเกจ', 'หลังแบ่งโมเดล ใช้ปุ่มดาวน์โหลดเพื่อรับไฟล์ STL ของชิ้นส่วนและคู่มือประกอบ PDF ตรวจดูค่าใช้จ่ายที่แสดงบนปุ่มก่อนส่งออก'],
+    export: ['ดาวน์โหลดแพ็กเกจ', 'ดาวน์โหลดไฟล์ STL ของชิ้นส่วนพร้อมคู่มือประกอบ PDF ในแพ็กเกจเดียว ปรับแนวตัดแล้วส่งออกใหม่ได้ฟรี'],
   },
 }
 

@@ -182,7 +182,6 @@
   .guide-start { margin-right: 22px; }
   .app-header { padding-inline: 8px; gap: 4px; }
   .app-header .header-right { gap: 2px; }
-  .app-header .credit-chip { padding-inline: 6px; min-width: 60px; }
   .app-header .motion-button { width: 32px; }
   .app-header .language-toggle { padding-inline: 6px; }
   .app-header .app-logo span { border: 0; padding-left: 0; letter-spacing: .06em; }

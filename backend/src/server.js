@@ -3,8 +3,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { CreditLedger, InsufficientCreditsError } from './creditLedger.js'
-import { serializePricing, FREE_GENERATIONS_PER_MONTH } from './pricing.js'
+import { CreditLedger } from './creditLedger.js'
+import { serializePricing } from './pricing.js'
 import { applyPaidOrderCredits } from './shopifyOrders.js'
 import {
   createOAuthState,
@@ -22,9 +22,12 @@ import { DatastoreCreditStore } from './stores/datastoreCreditStore.js'
 import { PostgresCreditStore } from './stores/postgresCreditStore.js'
 
 export function createServer(options = {}) {
-  const store = options.store || createDefaultStore()
   const now = options.now || (() => new Date())
-  const ledger = new CreditLedger({ store, now })
+  let legacyLedger
+  function getLegacyLedger() {
+    legacyLedger ??= new CreditLedger({ store: options.store || createDefaultStore(), now })
+    return legacyLedger
+  }
   const devCustomerBypass = options.devCustomerBypass ?? process.env.DEV_CUSTOMER_BYPASS === 'true'
   const shopifyAppProxySecret = options.shopifyAppProxySecret || process.env.SHOPIFY_APP_PROXY_SECRET
   const shopifyWebhookSecret = options.shopifyWebhookSecret || process.env.SHOPIFY_WEBHOOK_SECRET
@@ -33,7 +36,6 @@ export function createServer(options = {}) {
   const shopifyScopes = options.shopifyScopes || process.env.SHOPIFY_SCOPES || 'read_orders'
   const appUrl = options.appUrl || process.env.SHOPIFY_APP_URL || process.env.APPLICATION_URL
   const storefrontUrl = options.storefrontUrl || process.env.STOREFRONT_URL || 'https://shop.maliev.com/tools/mesh-splitter'
-  const customerLoginUrl = options.customerLoginUrl || process.env.CUSTOMER_LOGIN_URL || 'https://shop.maliev.com/account/login?return_url=%2Ftools%2Fmesh-splitter%2Fapp'
   const adminSecret = options.adminSecret || process.env.CREDIT_ADMIN_TOKEN
   const exchangeShopifyCode = options.exchangeShopifyCode || exchangeShopifyAccessToken
   const sessionSecret = options.sessionSecret || process.env.SESSION_SECRET || shopifyAppProxySecret
@@ -43,50 +45,12 @@ export function createServer(options = {}) {
     options.meshProxyPrefix || process.env.MESH_PROXY_PREFIX || '/tools/mesh-splitter',
   )
 
-  // Staff free-credit policy: customers whose Shopify email is on a staff domain
-  // (e.g. maliev.com) get a larger monthly free allowance. The app proxy never
-  // sends the email, so we look it up by customer id via the Admin API using a
-  // custom-app token, and cache the resolved limit per customer to avoid an API
-  // call on every request.
-  const staffEmailDomains = normalizeDomains(
-    options.staffEmailDomains
-      ?? (process.env.STAFF_EMAIL_DOMAINS || 'maliev.com').split(','),
-  )
-  const staffFreeGenerations = Number(options.staffFreeGenerations ?? process.env.STAFF_FREE_GENERATIONS ?? 100)
-  const shopifyAdminApiToken = options.shopifyAdminApiToken || process.env.SHOPIFY_ADMIN_API_TOKEN
-  const shopifyAdminApiVersion = options.shopifyAdminApiVersion || process.env.SHOPIFY_ADMIN_API_VERSION || '2024-01'
-  const fetchCustomerEmail = options.fetchCustomerEmail
-    || (({ shop, customerId }) => fetchShopifyCustomerEmail({ shop, customerId, token: shopifyAdminApiToken, apiVersion: shopifyAdminApiVersion }))
-  const staffLimitCacheTtlMs = Number(options.staffLimitCacheTtlMs ?? 60 * 60 * 1000)
-  const staffLimitCache = new Map()
-
-  async function resolveFreeLimit(identity) {
-    if (!identity?.customerId) return FREE_GENERATIONS_PER_MONTH
-    if (!staffEmailDomains.length) return FREE_GENERATIONS_PER_MONTH
-
-    const cached = staffLimitCache.get(identity.customerId)
-    if (cached && cached.expiresAt > now().getTime()) return cached.limit
-
-    try {
-      const rawId = String(identity.customerId)
-      const numericId = rawId.startsWith('shopify:') ? rawId.slice('shopify:'.length) : rawId
-      const email = await fetchCustomerEmail({ shop: identity.shop, customerId: numericId })
-      const domain = typeof email === 'string' ? email.split('@')[1]?.toLowerCase() : null
-      const limit = domain && staffEmailDomains.includes(domain) ? staffFreeGenerations : FREE_GENERATIONS_PER_MONTH
-      staffLimitCache.set(identity.customerId, { limit, expiresAt: now().getTime() + staffLimitCacheTtlMs })
-      return limit
-    } catch {
-      // Transient lookup failure: fall back to the default, don't cache, retry next time.
-      return FREE_GENERATIONS_PER_MONTH
-    }
-  }
-
   return createHttpServer(async (request, response) => {
     try {
       await route({
         request,
         response,
-        ledger,
+        getLegacyLedger,
         adminSecret,
         devCustomerBypass,
         shopifyAppProxySecret,
@@ -96,13 +60,11 @@ export function createServer(options = {}) {
         shopifyScopes,
         appUrl,
         storefrontUrl,
-        customerLoginUrl,
         exchangeShopifyCode,
         meshProxyPrefix,
         sessionSecret,
         exportAuthSecret,
         frontendDistDir,
-        resolveFreeLimit,
         now,
       })
     } catch (error) {
@@ -112,7 +74,7 @@ export function createServer(options = {}) {
 }
 
 async function route(context) {
-  const { request, response, ledger, shopifyWebhookSecret, adminSecret, meshProxyPrefix } = context
+  const { request, response, getLegacyLedger, shopifyWebhookSecret, adminSecret, meshProxyPrefix } = context
   const url = new URL(request.url, 'http://localhost')
   const requestPath = normalizeRequestPath(url.pathname, meshProxyPrefix)
 
@@ -137,7 +99,7 @@ async function route(context) {
     return resetCredits({
       request,
       response,
-      ledger,
+      getLegacyLedger,
       adminSecret,
       adminBody,
     })
@@ -148,15 +110,28 @@ async function route(context) {
     if (!identity) {
       return sendJson(response, 200, { authenticated: false, account: null })
     }
-    const freeLimit = await context.resolveFreeLimit(identity)
-    const account = await ledger.getAccount(identity.customerId, { freeLimit })
-    return sendJson(response, 200, { authenticated: true, account })
+    // Retained for customers reading their historical credit balance.
+    const account = await getLegacyLedger().getAccount(identity.customerId)
+    return sendJson(response, 200, { authenticated: true, account, unlimitedExports: true })
   }
 
   if (request.method === 'POST' && requestPath === '/api/exports/complete') {
-    const identity = resolveIdentity(context, url)
     const body = await readJson(request)
-    const authorization = verifyExportAuthorization(body.authorizationToken || body.token, {
+    const token = body.authorizationToken || body.token
+    if (typeof token === 'string' && token.startsWith('free.')) {
+      const encoded = token.slice('free.'.length)
+      const exportId = Buffer.from(encoded, 'base64url').toString('utf8')
+      if (!exportId || Buffer.from(exportId).toString('base64url') !== encoded) {
+        return sendJson(response, 400, { error: 'Invalid free export receipt' })
+      }
+      const fingerprint = exportFingerprint(token)
+      const transaction = { type: 'export_complete', source: 'free_unlimited', exportId, fingerprint }
+      return sendJson(response, 200, { ok: true, exportId, fingerprint, transaction, exportCost: 0 })
+    }
+
+    // Pre-transition signed receipts still require the original customer's identity.
+    const identity = resolveIdentity(context, url)
+    const authorization = verifyExportAuthorization(token, {
       secret: context.exportAuthSecret,
       now: context.now,
     })
@@ -166,11 +141,16 @@ async function route(context) {
       throw error
     }
 
-    const transaction = await ledger.recordExportCompletion(identity.customerId, {
+    const receipt = await getLegacyLedger().recordExportCompletion(identity.customerId, {
       idempotencyKey: `export-complete:${authorization.exportId}`,
       authorization,
       metadata: body.metadata || {},
     })
+    // Older releases used a global completion key. Only return an archived
+    // receipt's metadata when it belongs to this signed-in customer.
+    const transaction = receipt.customerId === identity.customerId && receipt.type === 'export_complete'
+      ? receipt
+      : { type: 'export_complete', source: 'authorized_export', exportId: authorization.exportId, fingerprint: authorization.fingerprint }
     return sendJson(response, 200, {
       ok: true,
       exportId: authorization.exportId,
@@ -183,27 +163,21 @@ async function route(context) {
     request.method === 'POST'
     && (requestPath === '/api/exports' || requestPath === '/api/generations')
   ) {
-    const identity = resolveIdentity(context, url)
+    // v1 clients expect a receipt-shaped response before writing their ZIP. A
+    // free receipt carries only the caller's public ID and never touches a ledger.
     const body = await readJson(request)
+    const exportId = body.idempotencyKey ?? randomBytes(16).toString('hex')
+    if (typeof exportId !== 'string' || !exportId) return sendJson(response, 400, { error: 'Invalid export ID' })
+    const token = 'free.' + Buffer.from(exportId).toString('base64url')
+    const authorization = { token, exportId, fingerprint: exportFingerprint(token) }
     const requestType = requestPath === '/api/exports' ? 'export' : 'generation'
-    const freeLimit = await context.resolveFreeLimit(identity)
-    const transaction = await ledger.consumeExport(identity.customerId, {
-      idempotencyKey: body.idempotencyKey,
-      freeLimit,
-      metadata: {
-        ...(body.metadata || {}),
-        requestType,
-      },
+    const transaction = {
+      type: 'export', source: 'free_unlimited', idempotencyKey: exportId,
+      metadata: { ...body.metadata, requestType },
+    }
+    return sendJson(response, 201, {
+      ...serializePricing(), transaction, authorization, account: { unlimitedExports: true },
     })
-    const authorization = createExportAuthorization({
-      customerId: identity.customerId,
-      transaction,
-      secret: context.exportAuthSecret,
-      now: context.now,
-    })
-    // A repeated export keeps its original receipt and shows today's balance.
-    const account = await ledger.getAccount(identity.customerId, { freeLimit })
-    return sendJson(response, 201, { transaction, account, authorization })
   }
 
   if (request.method === 'POST' && requestPath === '/webhooks/shopify/orders-paid') {
@@ -214,7 +188,7 @@ async function route(context) {
     }
 
     const order = JSON.parse(rawBody.toString('utf8'))
-    const result = await applyPaidOrderCredits(ledger, order)
+    const result = await applyPaidOrderCredits(getLegacyLedger(), order)
     return sendJson(response, 200, result)
   }
 
@@ -296,33 +270,6 @@ async function finishShopifyOAuth(context, url) {
   response.end()
 }
 
-function normalizeDomains(domains) {
-  if (!Array.isArray(domains)) return []
-  return domains
-    .map((domain) => String(domain).trim().toLowerCase().replace(/^@/, ''))
-    .filter(Boolean)
-}
-
-// Look up a Shopify customer's email by id via the Admin API. Used only to
-// classify staff (by email domain) for the free-credit allowance. Returns null
-// when not configured or the customer can't be resolved so the caller falls back
-// to the default allowance instead of failing the request.
-async function fetchShopifyCustomerEmail({ shop, customerId, token, apiVersion = '2024-01' }) {
-  if (!token || !shop || !customerId) return null
-  const url = `https://${shop}/admin/api/${apiVersion}/customers/${encodeURIComponent(customerId)}.json`
-  const response = await fetch(url, {
-    headers: {
-      'X-Shopify-Access-Token': token,
-      Accept: 'application/json',
-    },
-  })
-  if (!response.ok) {
-    throw new Error(`Shopify Admin API customer lookup failed with ${response.status}`)
-  }
-  const body = await response.json()
-  return body?.customer?.email || null
-}
-
 async function exchangeShopifyAccessToken({ shop, code, clientId, clientSecret }) {
   const response = await fetch(`https://${shop}/admin/oauth/access_token`, {
     method: 'POST',
@@ -373,28 +320,6 @@ function resolveOptionalIdentity({ request, devCustomerBypass, shopifyAppProxySe
   }
 
   return null
-}
-
-function createExportAuthorization({ customerId, transaction, secret, now, ttlMs = 15 * 60 * 1000 }) {
-  requireExportAuthSecret(secret)
-  const issuedAtDate = now()
-  const payload = {
-    v: 1,
-    customerHash: exportCustomerHash(customerId, secret),
-    exportId: transaction.idempotencyKey,
-    source: transaction.source,
-    issuedAt: issuedAtDate.toISOString(),
-    expiresAt: new Date(issuedAtDate.getTime() + ttlMs).toISOString(),
-    nonce: randomBytes(16).toString('base64url'),
-  }
-  const token = signExportPayload(payload, secret)
-  return {
-    token,
-    exportId: payload.exportId,
-    fingerprint: exportFingerprint(token),
-    issuedAt: payload.issuedAt,
-    expiresAt: payload.expiresAt,
-  }
 }
 
 function verifyExportAuthorization(token, { secret, now }) {
@@ -453,12 +378,6 @@ function verifyExportAuthorization(token, { secret, now }) {
   }
 }
 
-function signExportPayload(payload, secret) {
-  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url')
-  const signature = createHmac('sha256', secret).update(encodedPayload).digest('base64url')
-  return `${encodedPayload}.${signature}`
-}
-
 function exportFingerprint(token) {
   return createHash('sha256').update(token).digest('hex').slice(0, 16).toUpperCase()
 }
@@ -487,7 +406,7 @@ function createDefaultStore() {
   return new MemoryCreditStore()
 }
 
-async function resetCredits({ request, response, ledger, adminSecret, adminBody }) {
+async function resetCredits({ request, response, getLegacyLedger, adminSecret, adminBody }) {
   if (!adminSecret) {
     return sendJson(response, 403, { error: 'Credit reset is disabled' })
   }
@@ -501,7 +420,7 @@ async function resetCredits({ request, response, ledger, adminSecret, adminBody 
   }
 
   if (adminBody?.all === true) {
-    const result = await ledger.resetAllAccounts()
+    const result = await getLegacyLedger().resetAllAccounts()
     return sendJson(response, 200, result)
   }
 
@@ -510,7 +429,7 @@ async function resetCredits({ request, response, ledger, adminSecret, adminBody 
     return sendJson(response, 400, { error: 'customerId is required' })
   }
 
-  const account = await ledger.resetCustomerAccount(targetCustomerId)
+  const account = await getLegacyLedger().resetCustomerAccount(targetCustomerId)
   return sendJson(response, 200, { account })
 }
 
@@ -628,9 +547,6 @@ async function resolveFallbackAsset(distRoot, normalizedPath) {
 }
 
 function sendError(response, error) {
-  if (error instanceof InsufficientCreditsError) {
-    return sendJson(response, 402, { error: error.message, account: error.account })
-  }
   const statusCode = error.statusCode || 400
   return sendJson(response, statusCode, { error: error.message || 'Request failed' })
 }
@@ -646,8 +562,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 function normalizeRequestPath(pathname, meshProxyPrefix = '/') {
   if (!pathname || typeof pathname !== 'string') return '/'
   if (meshProxyPrefix === '/') return pathname
-  if (pathname === meshProxyPrefix) return '/'
-  if (pathname.startsWith(`${meshProxyPrefix}/`)) return pathname.slice(meshProxyPrefix.length)
+  const storefrontPath = pathname.replace(/^\/(?:en|th)(?=\/)/, '')
+  for (const candidate of [pathname, storefrontPath]) {
+    if (candidate === meshProxyPrefix) return '/'
+    if (candidate.startsWith(`${meshProxyPrefix}/`)) return candidate.slice(meshProxyPrefix.length)
+  }
   return pathname
 }
 

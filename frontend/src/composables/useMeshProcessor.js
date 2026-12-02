@@ -8,7 +8,6 @@ import {
   computeProblemEdges,
   exportPackage,
   isWatertightAuthoritative,
-  prepareExportChunks,
   repairMeshGeometryRobust,
   splitMeshManifold,
   splitMeshByPlane,
@@ -491,7 +490,7 @@ export function useMeshProcessor(options = {}) {
   }
 
   // Publish one complete assembly. A failed connector fit or boolean must
-  // leave the previous parts, receipt identity, preview, and undo available.
+  // leave the previous parts, preview, and undo available.
   async function performConfiguredSplit(makeParts, config, autoSize = false) {
     loading.value = true
     progressLabel.value = progressLabels.value.splitting
@@ -660,39 +659,18 @@ export function useMeshProcessor(options = {}) {
     }
   }
 
-  // Repair + validate the parts up front, before any credit is charged, so a
-  // customer is never billed for an export that cannot be produced. Returns the
-  // exportable parts and any that had to be isolated. Throws only when nothing
-  // is exportable (caller must charge nothing in that case).
-  async function prepareExport() {
-    loading.value = true
-    error.value = null
-    try {
-      return await prepareExportChunks(chunks.value)
-    } catch (e) {
-      error.value = e.message
-      throw e
-    } finally {
-      loading.value = false
-    }
-  }
-
   async function buildExportPackage(options = {}) {
+    const sourceFilename = meshInfo.value?.filename
     loading.value = true
     error.value = null
     try {
       const blob = await exportPackage(chunks.value, buildVolume.value, {
         appUrl: import.meta.env.VITE_MESH_SPLITTER_PUBLIC_URL || 'https://shop.maliev.com/tools/mesh-splitter',
         sourceGeometry: meshGeometry.value,
-        sourceFilename: meshInfo.value?.filename,
+        sourceFilename,
         locale: options.locale,
-        exportAuthorization: options.authorization,
-        preparedExportable: options.preparedExportable,
-        preparedFailed: options.preparedFailed,
       })
-      const filename = meshInfo.value?.filename
-        ? meshInfo.value.filename.replace(/\.stl$/i, '')
-        : 'mesh-split'
+      const filename = sourceFilename?.replace(/\.(stl|3mf|obj)$/i, '') || 'mesh-split'
       return { blob, filename: `${filename}-mesh-splitter-package.zip` }
     } catch (e) {
       error.value = e.message
@@ -810,7 +788,6 @@ export function useMeshProcessor(options = {}) {
     split,
     applyConnectors,
     updateConnectorPosition,
-    prepareExport,
     buildExportPackage,
     saveBlob,
     downloadExportPackage,

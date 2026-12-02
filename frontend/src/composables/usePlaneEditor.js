@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { Vector3, MathUtils } from 'three'
 
-export function usePlaneEditor({ meshInfo, meshGeometry, chunks, selectedChunkIndex, scaleFactor, lastSplitContext }) {
+export function usePlaneEditor({ meshInfo, meshGeometry, chunks, selectedChunkIndex, scaleFactor }) {
   const mode = ref('build-volume')
   const pickingCutPoint = ref(false)
   const drawingCutLine = ref(false)
@@ -77,7 +77,6 @@ export function usePlaneEditor({ meshInfo, meshGeometry, chunks, selectedChunkIn
   watch([meshGeometry, scaleFactor], () => {
     editOriginal.value = false
     selectedChunkIndex.value = null
-    lastSplitContext.value = null
     resetPosition()
   })
   return { mode, plane, settings, anchor, planeParts, target, sourceTarget, pickingCutPoint, drawingCutLine, missedLine, placeLine, toggleLinePlacement, selectTarget, placePoint, resetPosition }

@@ -1,4 +1,3 @@
-import { setTimeout as delay } from 'node:timers/promises'
 import { Datastore } from '@google-cloud/datastore'
 
 export class DatastoreCreditStore {
@@ -6,27 +5,9 @@ export class DatastoreCreditStore {
     this.datastore = new Datastore({ projectId, namespace })
   }
 
-  async withTransaction(_customerId, operation) {
-    for (let attempt = 0; ; attempt++) {
-      const tx = this.datastore.transaction()
-      try {
-        await tx.run()
-        const value = await operation(tx)
-        await tx.commit()
-        return value
-      } catch (error) {
-        await tx.rollback().catch(() => {})
-        // ABORTED means another writer won. Re-read both the balance and
-        // receipt before choosing which allowance to consume.
-        if (error.code !== 10 || attempt >= 5) throw error
-        await delay(10 * 2 ** attempt + Math.random() * 10)
-      }
-    }
-  }
-
-  async getAccount(customerId, period, client = this.datastore) {
+  async getAccount(customerId, period) {
     const key = this.#accountKey(customerId)
-    const [entity] = await client.get(key)
+    const [entity] = await this.datastore.get(key)
     if (!entity) {
       const account = {
         customerId,
@@ -35,7 +16,7 @@ export class DatastoreCreditStore {
         paidCredits: 0,
         updatedAt: new Date(),
       }
-      await client.save({ key, data: account })
+      await this.datastore.save({ key, data: account })
       return serializeAccount(account)
     }
 
@@ -47,14 +28,14 @@ export class DatastoreCreditStore {
         freeUsed: 0,
         updatedAt: new Date(),
       }
-      await client.save({ key, data: account })
+      await this.datastore.save({ key, data: account })
       return serializeAccount(account)
     }
 
     return serializeAccount({ ...entity, customerId })
   }
 
-  async saveAccount(account, client = this.datastore) {
+  async saveAccount(account) {
     const saved = {
       customerId: account.customerId,
       period: account.period,
@@ -62,22 +43,20 @@ export class DatastoreCreditStore {
       paidCredits: account.paidCredits,
       updatedAt: new Date(),
     }
-    await client.save({ key: this.#accountKey(account.customerId), data: saved })
+    await this.datastore.save({ key: this.#accountKey(account.customerId), data: saved })
     return serializeAccount(saved)
   }
 
-  async getTransaction(idempotencyKey, storageKey, client = this.datastore) {
-    // Datastore could never have stored a legacy entity under an oversized name.
-    if (!storageKey && Buffer.byteLength(idempotencyKey, 'utf8') > 1500) return null
-    const [entity] = await client.get(this.#transactionKey(idempotencyKey, storageKey))
+  async getTransaction(idempotencyKey) {
+    const [entity] = await this.datastore.get(this.#transactionKey(idempotencyKey))
     return entity?.payload || null
   }
 
-  async saveTransaction(transaction, storageKey, client = this.datastore) {
-    await client.save({
-      key: this.#transactionKey(transaction.idempotencyKey, storageKey),
+  async saveTransaction(transaction) {
+    await this.datastore.save({
+      key: this.#transactionKey(transaction.idempotencyKey),
       data: [
-        { name: 'idempotencyKey', value: transaction.idempotencyKey, excludeFromIndexes: Boolean(storageKey) },
+        { name: 'idempotencyKey', value: transaction.idempotencyKey },
         { name: 'customerId', value: transaction.customerId },
         { name: 'type', value: transaction.type },
         { name: 'payload', value: transaction, excludeFromIndexes: true },
@@ -120,12 +99,10 @@ export class DatastoreCreditStore {
       const accountKeys = accountEntities.map(entity => entity[Datastore.KEY])
       await this.datastore.delete(accountKeys)
     }
-    for (const kind of ['CreditTransaction', 'ScopedCreditTransaction']) {
-      const [transactionEntities] = await this.datastore.runQuery(this.datastore.createQuery(kind))
-      if (transactionEntities.length > 0) {
-        const transactionKeys = transactionEntities.map(entity => entity[Datastore.KEY])
-        await this.datastore.delete(transactionKeys)
-      }
+    const [transactionEntities] = await this.datastore.runQuery(this.datastore.createQuery('CreditTransaction'))
+    if (transactionEntities.length > 0) {
+      const transactionKeys = transactionEntities.map(entity => entity[Datastore.KEY])
+      await this.datastore.delete(transactionKeys)
     }
     const [orderEntities] = await this.datastore.runQuery(this.datastore.createQuery('ProcessedShopifyOrder'))
     if (orderEntities.length > 0) {
@@ -139,10 +116,8 @@ export class DatastoreCreditStore {
     return this.datastore.key(['CreditAccount', customerId])
   }
 
-  #transactionKey(idempotencyKey, storageKey) {
-    return storageKey
-      ? this.datastore.key(['ScopedCreditTransaction', storageKey])
-      : this.datastore.key(['CreditTransaction', idempotencyKey])
+  #transactionKey(idempotencyKey) {
+    return this.datastore.key(['CreditTransaction', idempotencyKey])
   }
 
   #processedOrderKey(orderId) {

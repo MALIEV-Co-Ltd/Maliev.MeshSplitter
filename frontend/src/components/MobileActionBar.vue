@@ -1,5 +1,6 @@
 <template>
   <div class="mobile-action-bar">
+    <p v-if="error" class="package-error" role="alert">{{ error }}</p>
     <Button
       class="mab-btn"
       data-testid="bar-split"
@@ -17,7 +18,6 @@
       @click="$emit('export-package')"
     >
       <span>{{ labels.export }}</span>
-      <small v-if="cost?.label">{{ cost.label }}</small>
     </button>
   </div>
 </template>
@@ -30,7 +30,7 @@ defineProps({
   hasChunks: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
   progressLabel: { type: String, default: '' },
-  cost: { type: Object, default: () => ({}) },
+  error: { type: String, default: '' },
   labels: {
     type: Object,
     default: () => ({ splitMesh: 'Split', export: 'Export', working: 'Working…' }),

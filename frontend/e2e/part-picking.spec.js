@@ -21,8 +21,12 @@ async function splitCube(page, { mobile = false, dowel = false } = {}) {
     await page.locator('.conn-field select').selectOption('1')
   }
   // The 100 mm cube now needs two pieces on X. Other axes fit their build volumes.
-  await (mobile ? page.getByTestId('bar-split') : page.getByRole('button', { name: 'Split mesh' })).click()
-  await expect(page.locator('.parts-panel')).toContainText('2 total', { timeout: 15000 })
+  const split = mobile ? page.getByTestId('bar-split') : page.getByRole('button', { name: 'Split mesh' })
+  await split.click()
+  await expect(split).toBeEnabled({ timeout: 20000 })
+  // The default connector also produces a loose-key group after the two main
+  // pieces appear. Wait for both finished solids without relying on row count.
+  await expect(page.locator('.pl-row').filter({ hasText: /P0[12]-/ })).toHaveCount(2)
 }
 
 async function cubePoints(page) {

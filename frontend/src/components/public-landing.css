@@ -21,7 +21,7 @@
 .landing-shell :is(a,button) { touch-action: manipulation; }
 .landing-shell button { cursor: pointer; }
 .lnd-header { position: sticky; top: 0; z-index: 4; border-bottom: 1px solid var(--line); background: var(--paper); }
-.masthead, .utilities, .site-nav, .hero-actions, .inline-link, .action, .buy, .footer { display: flex; align-items: center; }
+.masthead, .utilities, .site-nav, .hero-actions, .inline-link, .action, .footer { display: flex; align-items: center; }
 .masthead { min-height: 72px; gap: 18px; }
 .lnd-logo, .product-name, .utilities :is(button,a), .site-nav a, .footer a { display: inline-flex; align-items: center; min-height: 44px; }
 .lnd-logo img { width: 91px; height: auto; }
@@ -33,55 +33,45 @@
 .utilities { gap: 5px; margin-inline-start: auto; }
 .utilities :is(button,a) { justify-content: center; min-width: 44px; padding-inline: 8px; }
 .utilities button:hover { background: var(--wash); border-radius: 4px; }
-.utilities .sign-in { border: 1px solid var(--line); padding-inline: 16px; border-radius: 22px; }
-.balance { color: var(--quiet); }
 .studio { background: var(--studio); color: var(--ink); border-bottom: 1px solid var(--line); }
 .studio-layout { display: grid; grid-template-columns: minmax(0,.83fr) minmax(0,1.17fr); align-items: center; gap: clamp(18px,4vw,78px); padding-block: clamp(30px,4.4vw,70px); }
 .hero-copy h1 { max-width: 12ch; font-size: clamp(52px,5.7vw,94px); line-height: 1.01; letter-spacing: -.055em; font-weight: 570; text-wrap: balance; }
 .lede { max-width: 43ch; font-size: clamp(17px,1.35vw,21px); color: var(--quiet); line-height: 1.6; margin-top: 24px; }
 .hero-actions { flex-wrap: wrap; gap: 12px 20px; margin-top: 32px; }
-.action, .buy { justify-content: center; gap: 10px; font-size: .95rem; font-weight: 650; }
+.action { justify-content: center; gap: 10px; font-size: .95rem; font-weight: 650; }
 .action { min-height: 48px; border-radius: 28px; }
 .primary { color: var(--on-accent); background: var(--accent); padding-inline: 22px; }
 .primary:hover { filter: brightness(1.15); }
 .watch { color: var(--ink); padding-inline: 4px; }
 .watch:hover { text-decoration: underline; text-underline-offset: .3em; }
-.allowance { font-size: .875rem; color: var(--quiet); margin-top: 13px; }
-.allowance a { display: inline-block; margin-inline-start: .35em; text-decoration: underline; text-underline-offset: .22em; }
+.free-note { font-size: .875rem; color: var(--quiet); margin-top: 13px; }
 .chapter { padding-block: clamp(52px,7vw,108px); }
 .chapter h2 { font: 610 clamp(34px,3.8vw,59px)/1.08 var(--font-sans); letter-spacing: -.035em; text-wrap: balance; }
-.workflow, .inspect-layout, .pricing { display: grid; align-items: center; gap: clamp(32px,7vw,112px); }
+.workflow, .inspect-layout { display: grid; align-items: center; gap: clamp(32px,7vw,112px); }
 .workflow { grid-template-columns: minmax(0,1fr) minmax(0,.87fr); }
 .workflow h2 { max-width: 16ch; }
 .steps { margin: 28px 0 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { position: relative; border-top: 1px solid var(--line); padding: 17px 0 17px 46px; counter-increment: step; }
 .steps li::before { content: counter(step,decimal-leading-zero); position: absolute; left: 0; top: 20px; font: 500 .8rem/1.5 var(--font-mono); color: var(--quiet); }
 .steps h3 { font-size: clamp(18px,1.5vw,23px); font-weight: 650; line-height: 1.35; }
-.steps p, .inspect-layout p, .pricing-intro p { margin-top: 7px; color: var(--quiet); line-height: 1.6; max-width: 56ch; }
+.steps p, .inspect-layout p { margin-top: 7px; color: var(--quiet); line-height: 1.6; max-width: 56ch; }
 .demo { margin: 0; min-width: 0; }
 .landing-shell :is(section[id], figure[id]) { scroll-margin-top: 86px; }
 .demo video { width: 100%; height: auto; aspect-ratio: 5 / 4; background: #221e28; border-radius: 22px; display: block; }
 .demo figcaption { margin-top: 10px; display: flex; justify-content: space-between; color: var(--quiet); font-size: .86rem; }
-.demo figcaption span, .plan-price { font-variant-numeric: tabular-nums; }
+.demo figcaption span { font-variant-numeric: tabular-nums; }
 .inspection { background: var(--wash); }
 .inspect-layout { grid-template-columns: minmax(0,1.12fr) minmax(0,.88fr); }
 .workspace img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 18px; }
-.inspect-layout p, .pricing-intro p { margin-top: 18px; font-size: clamp(16px,1.3vw,19px); }
+.inspect-layout p { margin-top: 18px; font-size: clamp(16px,1.3vw,19px); }
 .feature-list { margin: 24px 0 10px; padding: 0; list-style: none; }
 .feature-list li { display: flex; align-items: baseline; gap: 10px; padding-block: 7px; }
 .feature-list svg { flex: none; align-self: center; }
 .inline-link { display: inline-flex; gap: 7px; min-height: 44px; text-decoration: underline; text-underline-offset: .3em; font-weight: 650; }
-.pricing { grid-template-columns: minmax(0,.7fr) minmax(0,1.3fr); align-items: start; }
-.plans { min-width: 0; }
-.free-plan { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--wash); padding: clamp(18px,2.2vw,34px); border-radius: 18px; margin-bottom: 16px; }
-.free-plan p, .pack-name, .plan-price small, .free-plan div>span { color: var(--quiet); font-size: .89rem; }
-.plans h3 { font-size: clamp(20px,1.7vw,27px); line-height: 1.35; font-weight: 640; }
-.free-plan .action { background: var(--ink); color: var(--paper); padding-inline: 16px; }
-.price-plan { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: clamp(10px,2vw,32px); align-items: center; padding: 22px 4px; border-bottom: 1px solid var(--line); color: var(--ink); }
-.price-plan:hover .buy { text-decoration: underline; text-underline-offset: 4px; }
-.plan-price { text-align: end; }
-.plan-price span, .plan-price small { display: block; }
-.plan-price span { font-weight: 640; font-size: 1.18rem; }
+.free-access { display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+.free-access h2 { max-width: 17ch; }
+.free-access p { max-width: 52ch; margin-top: 16px; color: var(--quiet); font-size: clamp(16px,1.3vw,19px); }
+.free-access .action { flex: none; }
 .footer { min-height: 80px; justify-content: space-between; border-top: 1px solid var(--line); color: var(--quiet); font-size: .9rem; }
 .landing-shell:lang(th) :is(h1,h2,h3) { letter-spacing: normal; line-height: 1.25; }
 .landing-shell:lang(th) h1 { max-width: 16ch; }
@@ -89,8 +79,7 @@
   .site-nav { display: none; }
   .studio-layout { gap: 22px; }
   .hero-copy h1 { font-size: clamp(44px,6.4vw,58px); }
-  .workflow, .inspect-layout, .pricing { gap: 28px; }
-  .pricing { grid-template-columns: 1fr; }
+  .workflow, .inspect-layout { gap: 28px; }
 }
 @media (max-width: 700px) {
   .studio-layout, .workflow, .inspect-layout { grid-template-columns: minmax(0,1fr); }
@@ -98,16 +87,14 @@
   .hero-copy h1 { font-size: clamp(40px,10vw,60px); max-width: 15ch; }
   .lede { margin-top: 15px; }
   .hero-actions { margin-top: 18px; gap: 8px 14px; }
-  .allowance { margin-top: 8px; }
+  .free-note { margin-top: 8px; }
+  .free-access { align-items: flex-start; flex-direction: column; }
   .masthead { min-height: 62px; padding-inline: 12px; gap: 6px; flex-wrap: wrap; padding-block: 6px; }
   .lnd-logo img { width: 69px; }
   .product-name { padding-left: 10px; font-size: .9rem; }
   .utilities { gap: 0; }
-  .utilities .sign-in { padding-inline: 9px; }
   .chapter { padding-block: 44px; }
   .inspect-layout .workspace { order: 1; }
-  .price-plan { grid-template-columns: 1fr auto; gap: 3px 12px; }
-  .buy { grid-column: 2; justify-content: flex-end; font-size: .85rem; }
   .steps li { padding-left: 35px; }
 }
 
@@ -116,13 +103,11 @@
 .workflow .motion-study { margin-inline-end: auto; }
 .inspect-layout .motion-study { margin-inline-start: auto; }
 .feature-list svg { color: var(--accent); }
-.price-plan { border-radius: 8px; }
-.price-plan:hover { background: var(--wash); }
-.motion-on :is(.primary,.buy svg,.inline-link svg) { transition: transform .22s ease-out; }
+.motion-on :is(.primary,.inline-link svg) { transition: transform .22s ease-out; }
 .motion-on .primary:hover { transform: translateY(-2px); }
-.motion-on :is(.price-plan,.inline-link):hover svg { transform: translate(2px,-2px); }
+.motion-on .inline-link:hover svg { transform: translate(2px,-2px); }
 @supports (animation-timeline: view()) {
-  .motion-on :is(.demo,.workspace,.steps li,.feature-list li,.price-plan) {
+  .motion-on :is(.demo,.workspace,.steps li,.feature-list li) {
     animation: enter-section linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 90%;

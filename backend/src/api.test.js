@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createServer } from './server.js'
+import { MemoryCreditStore } from './stores/memoryCreditStore.js'
 import { createHmac } from 'node:crypto'
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -9,9 +10,12 @@ import { signAppProxyQuery, signShopifyOAuthQuery } from './shopifySecurity.js'
 describe('HTTP API', () => {
   let baseUrl
   let server
+  let store
 
   beforeEach(async () => {
+    store = new MemoryCreditStore()
     server = createServer({
+      store,
       devCustomerBypass: true,
       shopifyAppProxySecret: 'proxy-secret',
       shopifyWebhookSecret: 'webhook-secret',
@@ -37,8 +41,7 @@ describe('HTTP API', () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body.freeGenerationsPerMonth).toBe(10)
-    expect(body.creditPacks).toHaveLength(3)
+    expect(body).toMatchObject({ unlimitedExports: true, requiresLogin: false, exportCost: 0, freeGenerationsPerMonth: null, creditPacks: [] })
   })
 
   it('supports a custom mesh proxy prefix from options', async () => {
@@ -74,7 +77,7 @@ describe('HTTP API', () => {
 
     expect(response.status).toBe(200)
     expect(body.authenticated).toBe(true)
-    expect(body.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 10 })
+    expect(body.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 3 })
   })
 
   it('returns anonymous account state for signed app-proxy visitors without customer login', async () => {
@@ -108,7 +111,7 @@ describe('HTTP API', () => {
 
     expect(cookie).toContain('mesh_splitter_session=')
     expect(accountResponse.status).toBe(200)
-    expect(body.account).toMatchObject({ customerId: 'shopify:12345', freeRemaining: 10 })
+    expect(body.account).toMatchObject({ customerId: 'shopify:12345', freeRemaining: 3 })
   })
 
   it('serves public landing for anonymous app-proxy visitors', async () => {
@@ -222,147 +225,81 @@ describe('HTTP API', () => {
     }
   })
 
-  it('consumes one export through the API', async () => {
-    const response = await fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'gen-1', metadata: { filename: 'part.stl' } }),
-    })
-    const body = await response.json()
-
-    expect(response.status).toBe(201)
-    expect(body.transaction).toMatchObject({ source: 'free_monthly' })
-    expect(body.account.freeRemaining).toBe(9)
-    expect(body.authorization).toMatchObject({
-      exportId: 'gen-1',
-      fingerprint: expect.any(String),
-      token: expect.any(String),
-    })
-  })
-
-  it('finalizes an export with a signed authorization token', async () => {
-    const exportResponse = await fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'authorized-export', metadata: { filename: 'part.stl' } }),
-    })
-    const exportBody = await exportResponse.json()
-
-    const completeResponse = await fetch(`${baseUrl}/api/exports/complete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({
-        authorizationToken: exportBody.authorization.token,
-        metadata: { packageFilename: 'part-package.zip' },
-      }),
-    })
-    const completeBody = await completeResponse.json()
-
-    expect(completeResponse.status).toBe(200)
-    expect(completeBody).toMatchObject({
-      ok: true,
-      exportId: 'authorized-export',
-      fingerprint: exportBody.authorization.fingerprint,
-      transaction: {
-        type: 'export_complete',
-        source: 'authorized_export',
-        exportId: 'authorized-export',
-        fingerprint: exportBody.authorization.fingerprint,
-      },
-    })
-  })
-
-  it('rejects export completion when the authorization belongs to another customer', async () => {
-    const exportResponse = await fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'customer-a',
-      },
-      body: JSON.stringify({ idempotencyKey: 'customer-a-export' }),
-    })
-    const exportBody = await exportResponse.json()
-
-    const completeResponse = await fetch(`${baseUrl}/api/exports/complete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'customer-b',
-      },
-      body: JSON.stringify({ authorizationToken: exportBody.authorization.token }),
-    })
-    const body = await completeResponse.json()
-
-    expect(completeResponse.status).toBe(403)
-    expect(body.error).toBe('Export authorization does not match the signed-in customer')
-  })
-
-  it('rejects export completion without a valid authorization token', async () => {
-    const completeResponse = await fetch(`${baseUrl}/api/exports/complete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ authorizationToken: 'not-a-valid-token' }),
-    })
-    const body = await completeResponse.json()
-
-    expect(completeResponse.status).toBe(401)
-    expect(body.error).toBe('Invalid export authorization')
-  })
-
-  it('rejects anonymous app-proxy export requests without customer login', async () => {
-    const query = {
-      shop: 'example.myshopify.com',
-      path_prefix: '/tools/mesh-splitter',
-      timestamp: '1782050000',
+  it.each(['/api/exports', '/api/generations'])('allows unlimited public downloads through %s', async route => {
+    const query = { shop: 'example.myshopify.com', path_prefix: '/tools/mesh-splitter', timestamp: '1782050000' }
+    const signed = new URLSearchParams({ ...query, signature: signAppProxyQuery(query, 'proxy-secret') })
+    for (let n = 0; n < 12; n++) {
+      const response = await fetch(baseUrl + route + (n % 2 ? '?' + signed : ''), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idempotencyKey: 'sample-' + n }),
+      })
+      expect(response.status).toBe(201)
+      const body = await response.json()
+      expect(body).toMatchObject({ exportCost: 0, unlimitedExports: true, transaction: { source: 'free_unlimited', idempotencyKey: 'sample-' + n } })
+      const completed = await fetch(baseUrl + '/api/exports/complete', {
+        method: 'POST', body: JSON.stringify({ authorizationToken: body.authorization.token }),
+      })
+      expect(completed.status).toBe(200)
+      expect(await completed.json()).toMatchObject({ ok: true, exportId: 'sample-' + n })
     }
-    const signature = signAppProxyQuery(query, 'proxy-secret')
-    const response = await fetch(`${baseUrl}/api/exports?shop=${query.shop}&path_prefix=${encodeURIComponent(query.path_prefix)}&timestamp=${query.timestamp}&signature=${signature}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idempotencyKey: 'anonymous-export' }),
-    })
-    const body = await response.json()
-
-    expect(response.status).toBe(400)
-    expect(body.error).toBe('Shopify customer login is required')
+    expect(store.accounts.size).toBe(0)
+    expect(store.transactions.size).toBe(0)
   })
 
-  it('is idempotent when reusing the same export idempotency key', async () => {
-    const first = await fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'export-repeat', metadata: { filename: 'part.stl' } }),
-    })
-    const firstBody = await first.json()
+  it('keeps previously purchased credits and usage intact for signed-in native clients', async () => {
+    const customerId = 'legacy-account'
+    const account = await store.getAccount(customerId, '2026-06')
+    await store.saveAccount({ ...account, freeUsed: 3, paidCredits: 17 })
+    for (const path of ['/api/exports', '/api/generations', '/api/exports']) {
+      const res = await fetch(baseUrl + path, {
+        method: 'POST', headers: { 'x-mesh-customer-id': customerId }, body: JSON.stringify({ idempotencyKey: 'my-cut' }),
+      })
+      expect(res.status).toBe(201)
+      expect((await res.json()).transaction.source).toBe('free_unlimited')
+    }
+    const read = await fetch(baseUrl + '/api/account', { headers: { 'x-mesh-customer-id': customerId } })
+    expect((await read.json()).account).toMatchObject({ freeUsed: 3, paidCredits: 17 })
+    expect(store.transactions.size).toBe(0)
+  })
 
-    const second = await fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'export-repeat', metadata: { filename: 'part.stl' } }),
+  it('finalizes a still-valid legacy receipt for its owner and preserves existing completions', async () => {
+    const exportId = 'existing-package'
+    const secret = 'proxy-secret'
+    const customerHash = createHmac('sha256', secret).update('original').digest('base64url')
+    const payload = Buffer.from(JSON.stringify({
+      v: 1, customerHash, exportId, source: 'paid_credit', issuedAt: '2026-06-21T11:55:00Z', expiresAt: '2026-06-21T12:10:00Z',
+    })).toString('base64url')
+    const signature = createHmac('sha256', secret).update(payload).digest('base64url')
+    const complete = customerId => fetch(baseUrl + '/api/exports/complete', {
+      method: 'POST', headers: { 'x-mesh-customer-id': customerId },
+      body: JSON.stringify({ authorizationToken: payload + '.' + signature }),
     })
-    const secondBody = await second.json()
+    expect((await complete('other')).status).toBe(403)
+    const first = await complete('original')
+    expect(first.status).toBe(200)
+    const receipt = (await first.json()).transaction
+    expect(receipt).toMatchObject({ customerId: 'original', type: 'export_complete', exportId })
+    expect((await (await complete('original')).json()).transaction).toEqual(receipt)
+    expect(await store.getTransaction('export-complete:' + exportId)).toEqual(receipt)
 
-    expect(first.status).toBe(201)
-    expect(second.status).toBe(201)
-    expect(secondBody).toMatchObject({ transaction: firstBody.transaction, account: firstBody.account })
+    // Historical receipts shared a global key. A collision must never disclose
+    // a different customer's stored account or package metadata.
+    const unrelated = { ...receipt, customerId: 'another-owner', metadata: { filename: 'private.stl' } }
+    await store.saveTransaction(unrelated)
+    const collision = await complete('original')
+    expect(collision.status).toBe(200)
+    const result = await collision.json()
+    expect(result.transaction.exportId).toBe(exportId)
+    expect(result.transaction.metadata).toBeUndefined()
+    expect(await store.getTransaction('export-complete:' + exportId)).toEqual(unrelated)
+  })
+
+  it('rejects invalid legacy export credentials', async () => {
+    const res = await fetch(baseUrl + '/api/exports/complete', {
+      method: 'POST', headers: { 'x-mesh-customer-id': 'maker' },
+      body: JSON.stringify({ authorizationToken: 'not-a-token' }),
+    })
+    expect(res.status).toBe(401)
   })
 
   it('rejects reset requests when admin reset is disabled', async () => {
@@ -412,6 +349,7 @@ describe('HTTP API', () => {
 
   it('resets all customer accounts when admin token is valid', async () => {
     const serverWithSecret = createServer({
+      store,
       devCustomerBypass: true,
       shopifyAppProxySecret: 'proxy-secret',
       shopifyWebhookSecret: 'webhook-secret',
@@ -425,31 +363,17 @@ describe('HTTP API', () => {
     const secretBaseUrl = `http://127.0.0.1:${serverWithSecret.address().port}`
 
     try {
-      await Promise.all([
-        fetch(`${secretBaseUrl}/api/exports`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-mesh-customer-id': 'local-customer-1',
-          },
-          body: JSON.stringify({ idempotencyKey: 'reset-all-1' }),
-        }),
-        fetch(`${secretBaseUrl}/api/exports`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-mesh-customer-id': 'local-customer-2',
-          },
-          body: JSON.stringify({ idempotencyKey: 'reset-all-2' }),
-        }),
-      ])
+      for (const customerId of ['local-customer-1', 'local-customer-2']) {
+        const account = await store.getAccount(customerId, '2026-06')
+        await store.saveAccount({ ...account, freeUsed: 1, paidCredits: 12 })
+      }
 
       const beforeReset = await Promise.all([
         fetch(`${secretBaseUrl}/api/account`, { headers: { 'x-mesh-customer-id': 'local-customer-1' } }),
         fetch(`${secretBaseUrl}/api/account`, { headers: { 'x-mesh-customer-id': 'local-customer-2' } }),
       ])
-      expect((await beforeReset[0].json()).account.freeRemaining).toBe(9)
-      expect((await beforeReset[1].json()).account.freeRemaining).toBe(9)
+      expect((await beforeReset[0].json()).account.freeRemaining).toBe(2)
+      expect((await beforeReset[1].json()).account.freeRemaining).toBe(2)
 
       const resetResponse = await fetch(`${secretBaseUrl}/api/admin/reset-credits`, {
         method: 'POST',
@@ -470,6 +394,7 @@ describe('HTTP API', () => {
 
   it('resets a customer account when admin token is valid', async () => {
     const serverWithSecret = createServer({
+      store,
       devCustomerBypass: true,
       shopifyAppProxySecret: 'proxy-secret',
       shopifyWebhookSecret: 'webhook-secret',
@@ -483,21 +408,15 @@ describe('HTTP API', () => {
     const secretBaseUrl = `http://127.0.0.1:${serverWithSecret.address().port}`
 
     try {
-      await Promise.all([
-        fetch(`${secretBaseUrl}/api/exports`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-mesh-customer-id': 'local-customer',
-          },
-          body: JSON.stringify({ idempotencyKey: 'reset-test' }),
-        }),
-      ])
+      for (const customerId of ['local-customer']) {
+        const account = await store.getAccount(customerId, '2026-06')
+        await store.saveAccount({ ...account, freeUsed: 1, paidCredits: 12 })
+      }
 
       const beforeReset = await fetch(`${secretBaseUrl}/api/account`, {
         headers: { 'x-mesh-customer-id': 'local-customer' },
       })
-      expect((await beforeReset.json()).account.freeRemaining).toBe(9)
+      expect((await beforeReset.json()).account.freeRemaining).toBe(2)
 
       const resetResponse = await fetch(`${secretBaseUrl}/api/admin/reset-credits`, {
         method: 'POST',
@@ -510,97 +429,10 @@ describe('HTTP API', () => {
       const resetBody = await resetResponse.json()
 
       expect(resetResponse.status).toBe(200)
-      expect(resetBody.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 10, paidCredits: 0 })
+      expect(resetBody.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 3, paidCredits: 0 })
     } finally {
       await new Promise(resolve => serverWithSecret.close(resolve))
     }
-  })
-
-  it('returns insufficient credits when monthly free exports and paid credits are exhausted', async () => {
-    const exportRequest = n => fetch(`${baseUrl}/api/exports`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-mesh-customer-id': 'local-customer' },
-      body: JSON.stringify({ idempotencyKey: `export-${n}` }),
-    })
-    for (let n = 1; n <= 10; n++) {
-      expect((await exportRequest(n)).status).toBe(201)
-    }
-    const retry = await (await exportRequest(1)).json()
-    expect(retry.account.freeRemaining).toBe(0)
-    const exhausted = await exportRequest(11)
-    const body = await exhausted.json()
-
-    expect(exhausted.status).toBe(402)
-    expect(body.error).toBe('No free exports or paid credits remain')
-    expect(body.account.freeRemaining).toBe(0)
-    expect(body.account.paidCredits).toBe(0)
-  })
-
-  it('grants staff (maliev.com) customers the raised free allowance', async () => {
-    const staffServer = createServer({
-      devCustomerBypass: true,
-      shopifyAppProxySecret: 'proxy-secret',
-      shopifyWebhookSecret: 'webhook-secret',
-      appUrl: 'https://mesh.example.com',
-      storefrontUrl: 'https://shop.example.com/tools/mesh-splitter',
-      customerLoginUrl: 'https://shop.example.com/account/login?return_url=%2Ftools%2Fmesh-splitter',
-      staffEmailDomains: ['maliev.com'],
-      staffFreeGenerations: 100,
-      // Inject the email lookup so the test never touches the real Admin API.
-      fetchCustomerEmail: async ({ customerId }) =>
-        customerId === 'staff-user' ? 'employee@maliev.com' : 'shopper@gmail.com',
-      now: () => new Date('2026-06-21T12:00:00.000Z'),
-    })
-    await new Promise((resolve) => staffServer.listen(0, resolve))
-    const staffBaseUrl = `http://127.0.0.1:${staffServer.address().port}`
-
-    try {
-      const staffAccount = await fetch(`${staffBaseUrl}/api/account`, {
-        headers: { 'x-mesh-customer-id': 'staff-user' },
-      })
-      const staffBody = await staffAccount.json()
-      expect(staffBody.account).toMatchObject({ freeLimit: 100, freeRemaining: 100 })
-
-      // A normal shopper still gets the default allowance.
-      const shopperAccount = await fetch(`${staffBaseUrl}/api/account`, {
-        headers: { 'x-mesh-customer-id': 'regular-user' },
-      })
-      const shopperBody = await shopperAccount.json()
-      expect(shopperBody.account).toMatchObject({ freeLimit: 10, freeRemaining: 10 })
-
-      // Staff can consume past the normal 3-free limit.
-      let lastBody
-      for (let i = 1; i <= 4; i += 1) {
-        const res = await fetch(`${staffBaseUrl}/api/exports`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-mesh-customer-id': 'staff-user' },
-          body: JSON.stringify({ idempotencyKey: `staff-export-${i}` }),
-        })
-        lastBody = await res.json()
-        expect(res.status).toBe(201)
-        expect(lastBody.transaction.source).toBe('free_monthly')
-      }
-      expect(lastBody.account).toMatchObject({ freeLimit: 100, freeRemaining: 96 })
-    } finally {
-      await new Promise((resolve) => staffServer.close(resolve))
-    }
-  })
-
-  it('supports legacy /api/generations path for compatibility', async () => {
-    const response = await fetch(`${baseUrl}/api/generations`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'generation-compat' }),
-    })
-    const body = await response.json()
-
-    expect(response.status).toBe(201)
-    expect(body.transaction.type).toBe('export')
-    expect(body.transaction.metadata.requestType).toBe('generation')
-    expect(body.account.freeRemaining).toBe(9)
   })
 
   it('credits paid Shopify order webhooks', async () => {
@@ -623,6 +455,26 @@ describe('HTTP API', () => {
 
     expect(response.status).toBe(200)
     expect(body).toMatchObject({ customerId: 'shopify:991', creditsAdded: 10 })
+  })
+
+  it('serves the workspace, assets and free policy at localized Shopify app URLs', async () => {
+    const distDir = await mkdtemp(path.join(os.tmpdir(), 'mesh-locale-'))
+    await mkdir(path.join(distDir, 'assets'))
+    await writeFile(path.join(distDir, 'index.html'), '<main>Workspace</main>')
+    await writeFile(path.join(distDir, 'assets', 'sample.stl'), 'solid practice')
+    const localServer = createServer({ frontendDistDir: distDir })
+    await new Promise(resolve => localServer.listen(0, '127.0.0.1', resolve))
+    try {
+      for (const language of ['th', 'en']) {
+        const app = `http://127.0.0.1:${localServer.address().port}/${language}/tools/mesh-splitter`
+        expect(await (await fetch(app + '/app')).text()).toBe('<main>Workspace</main>')
+        expect(await (await fetch(app + '/assets/sample.stl')).text()).toBe('solid practice')
+        expect(await (await fetch(app + '/api/pricing')).json()).toMatchObject({ unlimitedExports: true, requiresLogin: false })
+      }
+    } finally {
+      await new Promise(resolve => localServer.close(resolve))
+      await rm(distDir, { recursive: true, force: true })
+    }
   })
 
   it('serves animation formats and single byte ranges for browser video playback', async () => {

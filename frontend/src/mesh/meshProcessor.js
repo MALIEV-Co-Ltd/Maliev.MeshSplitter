@@ -2067,13 +2067,6 @@ export async function prepareExportChunks(chunks) {
   return { exportable, failed }
 }
 
-async function resolvePreparedChunks(chunks, options) {
-  if (options.preparedExportable) {
-    return { exportable: options.preparedExportable, failed: options.preparedFailed || [] }
-  }
-  return prepareExportChunks(chunks)
-}
-
 function describeUnexportableParts(failed) {
   return [
     'Some parts could not be made watertight automatically and were left out of this package.',
@@ -2162,34 +2155,31 @@ function packKeysGeometry(keyGeometry, count, buildVolume, gap = 2) {
 // Package layout:
 //   parts/      the split, print-ready STL parts
 //   original/   the whole un-split source mesh, for reference / re-splitting
-//   <root>      assembly PDF, license receipt, any unexportable-parts notice
+//   <root>      assembly PDF and any unexportable-parts notice
 async function createStlZip(chunks, options = {}) {
   const { STLExporter } = await import('three/addons/exporters/STLExporter.js')
   const exporter = new STLExporter()
   const JSZip = (await import('jszip')).default
   const zip = new JSZip()
-  const exportReceipt = createExportReceipt(options.exportAuthorization, options)
 
   const nonKeyChunks = chunks.filter(c => !c.isKey)
   const keyChunks = chunks.filter(c => c.isKey)
 
   nonKeyChunks.forEach(chunk => {
     const stlBuffer = geometryToStlBuffer(exporter, chunk.geometry)
-    stampStlHeader(stlBuffer, exportReceipt)
     zip.file(`parts/part_${String(chunk.index).padStart(2, '0')}_${chunk.label}.stl`, stlBuffer)
   })
 
   if (keyChunks.length > 0) {
     const packedGeom = packKeysGeometry(keyChunks[0].geometry, keyChunks.length, options.buildVolume, 2)
     const stlBuffer = geometryToStlBuffer(exporter, packedGeom)
-    stampStlHeader(stlBuffer, exportReceipt)
     zip.file(`parts/Key-${keyChunks.length}pcs.stl`, stlBuffer)
     packedGeom.dispose()
   }
 
   // Include the whole source mesh so the customer always has the original next
   // to its parts (the scaled mesh that was actually split, kept consistent with
-  // the parts; left unstamped so it stays a clean reference copy).
+  // the parts).
   if (options.sourceGeometry?.attributes?.position) {
     zip.file(`original/${originalMeshFilename(options.sourceFilename)}`, geometryToStlBuffer(exporter, options.sourceGeometry))
   }
@@ -2199,9 +2189,6 @@ async function createStlZip(chunks, options = {}) {
     zip.file('UNEXPORTABLE-PARTS.txt', describeUnexportableParts(failedParts))
   }
 
-  if (exportReceipt) {
-    zip.file('mesh-splitter-license.json', JSON.stringify(exportReceipt, null, 2))
-  }
   return zip
 }
 
@@ -2212,61 +2199,19 @@ function originalMeshFilename(sourceFilename) {
 }
 
 export async function exportStl(chunks, options = {}) {
-  const { exportable, failed } = await resolvePreparedChunks(chunks, options)
+  const { exportable, failed } = await prepareExportChunks(chunks)
   const zip = await createStlZip(exportable, { ...options, failedParts: failed })
   return zip.generateAsync({ type: 'blob' })
 }
 
 export async function exportPackage(chunks, buildVolume, options = {}) {
-  const exportAuthorization = normalizeExportAuthorization(options.exportAuthorization)
-  if (requiresExportAuthorization(options) && !exportAuthorization) {
-    throw new Error('Export authorization is required')
-  }
-
-  const { exportable, failed } = await resolvePreparedChunks(chunks, options)
-  const zip = await createStlZip(exportable, { ...options, exportAuthorization, failedParts: failed })
-  const pdfData = await exportPdf(exportable, buildVolume, { ...options, exportAuthorization })
+  const { exportable, failed } = await prepareExportChunks(chunks)
+  const zip = await createStlZip(exportable, { ...options, buildVolume, failedParts: failed })
+  const pdfData = await exportPdf(exportable, buildVolume, options)
   zip.file('mesh-splitter-assembly.pdf', pdfData)
   return zip.generateAsync({ type: 'blob' })
 }
 
-function requiresExportAuthorization(options = {}) {
-  if (typeof options.requireExportAuthorization === 'boolean') return options.requireExportAuthorization
-  return import.meta.env?.VITE_CREDITS_ENFORCEMENT === 'required'
-}
-
-function normalizeExportAuthorization(authorization) {
-  if (!authorization?.token || !authorization?.fingerprint || !authorization?.exportId) return null
-  return {
-    token: String(authorization.token),
-    fingerprint: String(authorization.fingerprint),
-    exportId: String(authorization.exportId),
-    issuedAt: authorization.issuedAt ? String(authorization.issuedAt) : undefined,
-    expiresAt: authorization.expiresAt ? String(authorization.expiresAt) : undefined,
-  }
-}
-
-function createExportReceipt(authorization, options = {}) {
-  const normalized = normalizeExportAuthorization(authorization)
-  if (!normalized) return null
-  return {
-    product: 'MALIEV Mesh Splitter',
-    appUrl: options.appUrl || DEFAULT_APP_URL,
-    exportId: normalized.exportId,
-    receipt: normalized.fingerprint,
-    issuedAt: normalized.issuedAt,
-    expiresAt: normalized.expiresAt,
-    sourceFilename: options.sourceFilename || 'Uploaded mesh',
-  }
-}
-
-function stampStlHeader(stlBuffer, exportReceipt) {
-  if (!exportReceipt || !(stlBuffer instanceof ArrayBuffer) || stlBuffer.byteLength < 80) return
-  const header = new Uint8Array(stlBuffer, 0, 80)
-  header.fill(0)
-  const text = new TextEncoder().encode(`MALIEV Mesh Splitter receipt ${exportReceipt.receipt}`)
-  header.set(text.slice(0, 80))
-}
 
 const PDF_PAGE = {
   width: 210,
@@ -2580,12 +2525,11 @@ function roundPdfCoordinate(value) {
   return Number(value.toFixed(3))
 }
 
-function addFooter(pdf, appUrl, pageNumber, exportAuthorization) {
+function addFooter(pdf, appUrl, pageNumber) {
   setRgb(pdf, 'setDrawColor', BRAND.border)
   pdf.line(PDF_PAGE.margin, 280, PDF_PAGE.width - PDF_PAGE.margin, 280)
   setFont(pdf, 8, 'normal', BRAND.muted)
-  const receipt = exportAuthorization?.fingerprint ? ` | Receipt ${exportAuthorization.fingerprint}` : ''
-  pdfText(pdf,`Generated by MALIEV Mesh Splitter | ${appUrl}${receipt}`, PDF_PAGE.margin, 286, {
+  pdfText(pdf,`Generated by MALIEV Mesh Splitter | ${appUrl}`, PDF_PAGE.margin, 286, {
     maxWidth: PDF_PAGE.width - PDF_PAGE.margin * 2 - 20,
   })
   pdfText(pdf,`Page ${pageNumber}`, PDF_PAGE.width - PDF_PAGE.margin, 286, { align: 'right' })
@@ -2597,7 +2541,7 @@ async function addPage(pdf, title, subtitle, appUrl, qrImage, pageNumber, option
   if (options.titleBlock !== false) {
     addPageTitle(pdf, title, subtitle, qrImage)
   }
-  addFooter(pdf, appUrl, pageNumber, options.exportAuthorization)
+  addFooter(pdf, appUrl, pageNumber)
 }
 
 function addImageFrame(pdf, image, x, y, width, height, caption, options = {}) {
@@ -3133,7 +3077,6 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
   const keyChunks = chunks.filter(c => c.isKey)
   const ordered = orderedChunks(chunks).filter(c => !c.isKey)
   const qrImage = await createQrCode(appUrl)
-  const pdfContext = { exportAuthorization: options.exportAuthorization }
   let pageNumber = 1
 
   let completeImage = null
@@ -3156,7 +3099,7 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
       appUrl,
       qrImage,
       pageNumber,
-      { ...pdfContext, titleBlock: false },
+      { titleBlock: false },
     )
     addCoverHero(pdf, qrImage, appUrl)
     // Source file gets the most room (filenames are long); Part count only needs
@@ -3206,7 +3149,7 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
       appUrl,
       qrImage,
       pageNumber,
-      pdfContext,
+
     )
     addImageFrame(pdf, labeledAssemblyImage, PDF_PAGE.margin, 58, 162, 96, T.assemblyWithLabels)
     addPartsTable(pdf, chunks, 168)
@@ -3223,7 +3166,7 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-        pdfContext,
+
       )
       addImageFrame(pdf, inContext, PDF_PAGE.margin, 58, 77, 74, T.partInContext)
       addImageFrame(pdf, isolated, 109, 58, 77, 74, T.partIsolated)
@@ -3251,7 +3194,7 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-        pdfContext,
+
       )
 
       addImageFrame(pdf, isolated, PDF_PAGE.margin, 58, 77, 74, T.keyIsolatedCaption)
@@ -3274,7 +3217,7 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-        pdfContext,
+
       )
 
       const usesKeys = keyChunks.length > 0

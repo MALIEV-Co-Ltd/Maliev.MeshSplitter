@@ -9,40 +9,22 @@ export class PostgresCreditStore {
     this.ready = this.#init()
   }
 
-  async withTransaction(customerId, operation) {
+  async getAccount(customerId, period) {
     await this.ready
-    const client = await this.pool.connect()
-    try {
-      await client.query('begin')
-      // Serialize this account even before its first balance row exists.
-      await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [customerId])
-      const value = await operation(client)
-      await client.query('commit')
-      return value
-    } catch (error) {
-      await client.query('rollback').catch(() => {})
-      throw error
-    } finally {
-      client.release()
-    }
-  }
-
-  async getAccount(customerId, period, client = this.pool) {
-    await this.ready
-    await client.query(
+    await this.pool.query(
       `insert into credit_accounts (customer_id, period, free_used, paid_credits, updated_at)
        values ($1, $2, 0, 0, now())
        on conflict (customer_id) do nothing`,
       [customerId, period]
     )
 
-    const result = await client.query(
+    const result = await this.pool.query(
       'select customer_id, period, free_used, paid_credits, updated_at from credit_accounts where customer_id = $1',
       [customerId]
     )
     const account = result.rows[0]
     if (account.period !== period) {
-      const reset = await client.query(
+      const reset = await this.pool.query(
         `update credit_accounts
          set period = $2, free_used = 0, updated_at = now()
          where customer_id = $1
@@ -55,9 +37,9 @@ export class PostgresCreditStore {
     return mapAccount(account)
   }
 
-  async saveAccount(account, client = this.pool) {
+  async saveAccount(account) {
     await this.ready
-    const result = await client.query(
+    const result = await this.pool.query(
       `update credit_accounts
        set period = $2, free_used = $3, paid_credits = $4, updated_at = now()
        where customer_id = $1
@@ -67,23 +49,22 @@ export class PostgresCreditStore {
     return mapAccount(result.rows[0])
   }
 
-  async getTransaction(idempotencyKey, storageKey, client = this.pool) {
+  async getTransaction(idempotencyKey) {
     await this.ready
-    const table = storageKey ? 'scoped_credit_transactions' : 'credit_transactions'
-    const result = await client.query(
-      `select payload from ${table} where idempotency_key = $1`,
-      [storageKey ?? idempotencyKey]
+    const result = await this.pool.query(
+      'select payload from credit_transactions where idempotency_key = $1',
+      [idempotencyKey]
     )
     return result.rows[0]?.payload || null
   }
 
-  async saveTransaction(transaction, storageKey, client = this.pool) {
+  async saveTransaction(transaction) {
     await this.ready
-    const table = storageKey ? 'scoped_credit_transactions' : 'credit_transactions'
-    await client.query(
-      `insert into ${table} (idempotency_key, customer_id, type, payload, created_at)
-       values ($1, $2, $3, $4, now())`,
-      [storageKey ?? transaction.idempotencyKey, transaction.customerId, transaction.type, transaction]
+    await this.pool.query(
+      `insert into credit_transactions (idempotency_key, customer_id, type, payload, created_at)
+       values ($1, $2, $3, $4, now())
+       on conflict (idempotency_key) do nothing`,
+      [transaction.idempotencyKey, transaction.customerId, transaction.type, transaction]
     )
     return transaction
   }
@@ -128,7 +109,6 @@ export class PostgresCreditStore {
 
   async resetAllAccounts(period) {
     await this.ready
-    await this.pool.query('delete from scoped_credit_transactions')
     await this.pool.query('delete from credit_transactions')
     await this.pool.query('delete from processed_shopify_orders')
     if (period) {
@@ -168,9 +148,6 @@ export class PostgresCreditStore {
         payload jsonb not null,
         created_at timestamptz not null default now()
       );
-
-      create table if not exists scoped_credit_transactions
-        (like credit_transactions including all);
 
       create table if not exists processed_shopify_orders (
         order_id text primary key,
