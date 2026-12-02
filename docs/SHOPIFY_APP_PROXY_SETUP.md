@@ -15,19 +15,21 @@ Storefront positioning:
 
 Launch pricing:
 
-- 3 free generations per logged-in Shopify customer every calendar month.
-- Starter Credit Pack: 10 generations for THB 329.
-- Maker Credit Pack: 30 generations for THB 879.
-- Studio Credit Pack: 100 generations for THB 2,490.
+- 10 free exports per logged-in Shopify customer every calendar month.
+- Starter Credit Pack: 10 exports for THB 99.
+- Maker Credit Pack: 30 exports for THB 249.
+- Studio Credit Pack: 100 exports for THB 699.
 
-Credits are consumed when the customer starts a split. Paid credits never reset;
+The pack prices above are Thailand customer prices. At the existing 7% tax setting, the Shopify variant bases are THB 92.52, 232.71 and 653.27 respectively. Verify the contextual price and cart when adjusting an offer.
+
+Credits are consumed when the customer exports a new package. Paid credits never reset;
 the free monthly allowance resets by UTC month.
 
 ### Staff allowance (MALIEV employees)
 
 Logged-in customers whose Shopify account email is on a staff domain
 (`STAFF_EMAIL_DOMAINS`, default `maliev.com`) get a larger monthly free
-allowance (`STAFF_FREE_GENERATIONS`, default 100) instead of the standard 3.
+allowance (`STAFF_FREE_GENERATIONS`, default 100) instead of the standard 10.
 
 The Shopify app proxy only forwards the numeric `logged_in_customer_id`, never
 the email, so the backend resolves the email by id through the Admin API. Create

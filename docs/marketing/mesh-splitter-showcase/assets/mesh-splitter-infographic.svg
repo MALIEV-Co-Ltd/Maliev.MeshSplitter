@@ -92,7 +92,7 @@
       <circle cx="24" cy="24" r="24" fill="#fb923c"/>
       <text x="24" y="34" text-anchor="middle" fill="#ffffff" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="26" font-weight="900">1</text>
       <text x="70" y="18" fill="#111827" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="28" font-weight="800">Try real models first</text>
-      <text x="70" y="58" fill="#526070" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="24">Customers receive 3 free exports every month before buying more credits.</text>
+      <text x="70" y="58" fill="#526070" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="24">Customers receive 10 free exports every month before buying more credits.</text>
     </g>
     <g transform="translate(52 212)">
       <circle cx="24" cy="24" r="24" fill="#1e66ff"/>

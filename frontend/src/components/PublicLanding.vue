@@ -62,7 +62,7 @@
     <section id="capabilities" class="inspection">
       <div class="frame chapter inspect-layout">
         <figure class="workspace">
-          <img :src="workspaceImage" loading="lazy" width="1440" height="1050" :alt="copy.workspaceAlt" />
+          <img :src="workspaceImage" loading="lazy" width="1440" height="960" :alt="copy.workspaceAlt" />
         </figure>
         <div>
           <MotionStudy phase="inspect" :running="running" />
@@ -71,7 +71,7 @@
           <ul class="feature-list">
             <li v-for="feature in copy.checks" :key="feature"><Check :size="18" />{{ feature }}</li>
           </ul>
-          <a class="inline-link" :href="launchUrl">{{ copy.launch }} <ArrowUpRight :size="16" /></a>
+          <a class="inline-link" :href="`${launchUrl}?sample=folded-column&lang=${locale}`">{{ copy.trySculpture }} <ArrowUpRight :size="16" /></a>
         </div>
       </div>
     </section>
@@ -162,16 +162,17 @@ const translations = {
     workflowTitle: 'From one STL to a set of parts',
     steps: [
       ['Set the print volume', 'Load your STL, set the scale, and choose a printer preset or enter your usable print dimensions.'],
-      ['Choose the split', 'Preview the sections in 3D. Add alignment connectors where the printed pieces will meet.'],
+      ['Choose the split', 'Draw a straight cut across your sculpture, then select a piece to cut again. For regular parts, split to fit your printer’s build volume.'],
       ['Export and assemble', 'Download one ZIP with the labeled STL files and a PDF assembly guide.'],
     ],
     demo: 'MeshSplitter walkthrough',
     inspectTitle: 'Check the fit before you export',
-    inspectBody: 'Rotate the model and inspect individual parts in the workspace. Mesh processing runs in your browser.',
+    trySculpture: 'Try the folded-column sculpture',
+    inspectBody: 'Select a cut piece directly on the model. Inspect it from any angle or cut it again while the other pieces stay in place.',
     checks: ['Review model dimensions and part labels', 'Inspect mesh integrity before export', 'Check the position of alignment connectors'],
-    workspaceAlt: 'MeshSplitter workspace showing the trefoil knot divided into four colored parts, with part controls and printer dimensions.',
-    pricingTitle: 'Export credits', pricingBody: 'Your monthly allowance is used first. One additional credit covers one ZIP download with the STL parts and assembly guide.',
-    monthly: 'Monthly allowance', freeExports: n => `${n} free exports`, freeBody: 'Included with a signed-in customer account.',
+    workspaceAlt: 'MeshSplitter workspace showing a trefoil knot split into four labeled, color-coded parts for a 135 × 245 × 200 mm build volume.',
+    pricingTitle: 'Export credits', pricingBody: 'Editing and splitting are free. Each export includes labeled STL files and an assembly guide. If you use up your monthly allowance, buy a one-time pack. Unused paid credits carry over. Prices shown are for Thailand.',
+    monthly: 'Monthly allowance', freeExports: n => `${n} free exports`, freeBody: 'Sign in to download your files.',
     start: 'Sign in to start', credits: 'credits', exportUnit: 'export', buy: 'Buy credits', top: 'Back to top',
   },
   th: {
@@ -188,16 +189,17 @@ const translations = {
     workflowTitle: 'จากไฟล์ STL สู่ชิ้นส่วนพร้อมพิมพ์',
     steps: [
       ['กำหนดพื้นที่พิมพ์', 'เปิดไฟล์ STL ปรับขนาดโมเดล แล้วเลือกเครื่องพิมพ์จากรายการ หรือระบุขนาดพื้นที่พิมพ์เอง'],
-      ['เลือกแนวแบ่งชิ้นงาน', 'ดูชิ้นส่วนในมุมมอง 3 มิติ และเพิ่มตัวต่อช่วยจัดแนวตรงรอยประกบ'],
+      ['เลือกแนวแบ่งชิ้นงาน', 'ลากเส้นตรงผ่านงานประติมากรรมในตำแหน่งที่ต้องการตัด แล้วเลือกชิ้นที่ต้องการตัดต่อ สำหรับชิ้นงานทรงเรียบง่าย เลือกแบ่งตามพื้นที่พิมพ์ของเครื่องได้'],
       ['ส่งออกไฟล์และประกอบ', 'ดาวน์โหลดไฟล์ ZIP ที่รวมไฟล์ STL ของแต่ละชิ้นพร้อมหมายเลข และคู่มือประกอบแบบ PDF'],
     ],
     demo: 'วิดีโอสาธิตการใช้ MeshSplitter',
     inspectTitle: 'ตรวจชิ้นส่วนก่อนส่งออก',
-    inspectBody: 'หมุนโมเดลและตรวจชิ้นส่วนทีละชิ้นในแอป ระบบประมวลผลโมเดลในเบราว์เซอร์ของคุณ',
+    trySculpture: 'ลองตัดประติมากรรมเสาพับ',
+    inspectBody: 'แตะบนโมเดลเพื่อเลือกชิ้นส่วนที่ตัดแล้ว หมุนดูรอบชิ้น หรือตัดชิ้นนั้นซ้ำได้โดยชิ้นอื่นยังอยู่ที่เดิม',
     checks: ['ดูขนาดโมเดลและหมายเลขชิ้นส่วน', 'ตรวจความสมบูรณ์ของผิวโมเดลก่อนส่งออก', 'ตรวจตำแหน่งตัวต่อที่รอยประกบ'],
-    workspaceAlt: 'หน้าจอ MeshSplitter แสดงโมเดลปมสามแฉกที่แบ่งเป็นสี่ชิ้นและแยกสีตามชิ้นส่วน พร้อมรายการชิ้นส่วนและขนาดพื้นที่พิมพ์',
-    pricingTitle: 'เครดิตส่งออกไฟล์', pricingBody: 'ระบบใช้สิทธิ์ฟรีประจำเดือนก่อน เมื่อใช้ครบแล้ว การดาวน์โหลดไฟล์ ZIP ที่รวมไฟล์ STL และคู่มือประกอบจะใช้ครั้งละ 1 เครดิต',
-    monthly: 'สิทธิ์ประจำเดือน', freeExports: n => `ส่งออกฟรี ${n} ครั้ง`, freeBody: 'สำหรับลูกค้าที่เข้าสู่ระบบ',
+    workspaceAlt: 'หน้าจอ MeshSplitter แสดงโมเดลปมสามแฉกที่แบ่งเป็นสี่ชิ้นสำหรับพื้นที่พิมพ์ 135 × 245 × 200 มม. แต่ละชิ้นมีชื่อกำกับและสีต่างกัน',
+    pricingTitle: 'เครดิตส่งออกไฟล์', pricingBody: 'แก้ไขและแบ่งโมเดลได้ฟรี แต่ละครั้งที่ส่งออกจะได้ไฟล์ STL ของทุกชิ้นพร้อมคู่มือประกอบ เมื่อใช้สิทธิ์ฟรีประจำเดือนครบแล้ว ซื้อเครดิตเพิ่มได้เป็นครั้ง ๆ เครดิตที่ซื้อไว้ยกไปใช้เดือนถัดไปได้ ราคาที่แสดงเป็นราคาสำหรับประเทศไทย',
+    monthly: 'สิทธิ์ประจำเดือน', freeExports: n => `ส่งออกฟรี ${n} ครั้ง`, freeBody: 'เข้าสู่ระบบเพื่อดาวน์โหลดไฟล์ของคุณ',
     start: 'เข้าสู่ระบบเพื่อเริ่มใช้', credits: 'เครดิต', exportUnit: 'ครั้ง', buy: 'ซื้อเครดิต', top: 'กลับขึ้นด้านบน',
   },
 }

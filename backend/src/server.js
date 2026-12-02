@@ -201,7 +201,9 @@ async function route(context) {
       secret: context.exportAuthSecret,
       now: context.now,
     })
-    return sendJson(response, 201, { transaction, account: transaction.account, authorization })
+    // A repeated export keeps its original receipt and shows today's balance.
+    const account = await ledger.getAccount(identity.customerId, { freeLimit })
+    return sendJson(response, 201, { transaction, account, authorization })
   }
 
   if (request.method === 'POST' && requestPath === '/webhooks/shopify/orders-paid') {

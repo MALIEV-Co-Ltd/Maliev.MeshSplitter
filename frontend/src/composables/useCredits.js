@@ -1,44 +1,14 @@
 import { readonly, ref } from 'vue'
 
-const DEFAULT_ACCOUNT = {
-  freeRemaining: 3,
-  freeLimit: 3,
-  paidCredits: 0,
-  availableGenerations: 3,
-}
+import { CREDIT_PACKS, FREE_GENERATIONS_PER_MONTH } from '../../../shared/pricing.mjs'
 
-const DEFAULT_PRICING = {
-  freeGenerationsPerMonth: 3,
-  creditPacks: [
-    {
-      sku: 'MS-CREDITS-10',
-      handle: 'mesh-splitter-starter-credit-pack',
-      name: 'Starter Credit Pack',
-      credits: 10,
-      priceCents: 32900,
-      currency: 'THB',
-      bestFor: 'Trying real customer parts after the monthly free allowance.',
-    },
-    {
-      sku: 'MS-CREDITS-30',
-      handle: 'mesh-splitter-maker-credit-pack',
-      name: 'Maker Credit Pack',
-      credits: 30,
-      priceCents: 87900,
-      currency: 'THB',
-      bestFor: 'Regular makers splitting several large models per month.',
-    },
-    {
-      sku: 'MS-CREDITS-100',
-      handle: 'mesh-splitter-studio-credit-pack',
-      name: 'Studio Credit Pack',
-      credits: 100,
-      priceCents: 249000,
-      currency: 'THB',
-      bestFor: 'Print farms, studios, and service bureaus.',
-    },
-  ],
+const DEFAULT_ACCOUNT = {
+  freeRemaining: FREE_GENERATIONS_PER_MONTH,
+  freeLimit: FREE_GENERATIONS_PER_MONTH,
+  paidCredits: 0,
+  availableGenerations: FREE_GENERATIONS_PER_MONTH,
 }
+const DEFAULT_PRICING = { freeGenerationsPerMonth: FREE_GENERATIONS_PER_MONTH, creditPacks: CREDIT_PACKS }
 
 export function useCredits(options = {}) {
   const apiBaseUrl = options.apiBaseUrl ?? import.meta.env.VITE_MESH_API_BASE_URL ?? ''
@@ -55,7 +25,7 @@ export function useCredits(options = {}) {
     error.value = null
     try {
       const [accountResponse, pricingResponse] = await Promise.all([
-        request(`${apiBaseUrl}/account`),
+        request(`${apiBaseUrl}/account`, { cache: 'no-store' }),
         request(`${apiBaseUrl}/pricing`),
       ])
       pricing.value = pricingResponse
@@ -125,6 +95,10 @@ export function useCredits(options = {}) {
         authorization: response.authorization,
       }
     } catch (e) {
+      if (e.status === 402) {
+        if (e.account) applyAccountResponse({ account: e.account })
+        throw e
+      }
       error.value = e.message || 'Credit authorization is unavailable'
       throw new Error(error.value === 'Failed to fetch' ? 'Credit authorization is unavailable' : error.value)
     } finally {
@@ -188,7 +162,10 @@ async function request(url, options) {
     const response = await fetch(url, options)
     const body = await response.json().catch(() => ({}))
     if (!response.ok) {
-      throw new Error(body.error || `Request failed with ${response.status}`)
+      const error = new Error(body.error || `Request failed with ${response.status}`)
+      error.status = response.status
+      error.account = body.account
+      throw error
     }
     return body
   } catch (e) {

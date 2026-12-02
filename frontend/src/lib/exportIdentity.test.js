@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { exportIdempotencyKey } from './exportIdentity'
+import { exportIdempotencyKey, planeCutIdentity } from './exportIdentity'
 
 const meshInfo = {
   filename: 'part.stl',
@@ -52,6 +52,22 @@ describe('exportIdempotencyKey', () => {
     expect(exportIdempotencyKey({ ...base, connectorConfig: { type: 'None' } })).toBe(
       exportIdempotencyKey({ ...base, connectorConfig: { type: 'None', depth: 9, diameter: 3 } }),
     )
+  })
+
+  it('keys a plane-cut package by every applied plane and target part', () => {
+    const first = { normal: [0, 0, 1], distance: 25 }
+    const second = { normal: [1, 0, 0], distance: 12 }
+    function key(plane, target, next) {
+      const start = planeCutIdentity('', null, plane)
+      const cutIdentity = planeCutIdentity(start, target, next)
+      return exportIdempotencyKey({ ...base, splitOptions: { mode: 'plane', cutIdentity } })
+    }
+    expect(key(first, 0, second)).toBe(key(first, 0, { ...second, distance: second.distance + 1e-14 }))
+    expect(key(first, 0, second)).not.toBe(key(first, 1, second))
+    expect(key(first, 0, second)).not.toBe(key({ ...first, distance: 20 }, 0, second))
+    expect(key(first, 0, second)).not.toBe(key(first, 0, { ...second, normal: [0, 1, 0] }))
+    expect(exportIdempotencyKey(base)).toMatch(/::split:build-volume$/)
+    expect(exportIdempotencyKey({ ...base, splitOptions: { mode: 'color', boundaryId: 'b' } })).toMatch(/::split:color,b,topology$/)
   })
 
   it('charges distinct selected feature boundaries as distinct printable outputs', () => {

@@ -7,6 +7,7 @@ class FakeDatastore {
   }
 
   key(parts) {
+    if (Buffer.byteLength(parts.at(-1)) > 1500) throw new Error('Entity name exceeds the Datastore limit')
     return parts.join(':')
   }
 
@@ -16,6 +17,11 @@ class FakeDatastore {
 
   async save(entry) {
     if (Array.isArray(entry.data)) {
+      for (const field of entry.data) {
+        if (!field.excludeFromIndexes && typeof field.value === 'string' && Buffer.byteLength(field.value) > 1500) {
+          throw new Error('Indexed string exceeds the Datastore limit')
+        }
+      }
       this.entities.set(entry.key, Object.fromEntries(entry.data.map(field => [field.name, field.value])))
       return
     }
@@ -49,6 +55,14 @@ describe('DatastoreCreditStore', () => {
     })
   })
 
+  it('supports long multilingual export IDs beyond the legacy entity and index limits', async () => {
+    const store = createStore()
+    const receipt = { idempotencyKey: 'แบบ'.repeat(300), customerId: 'maker', type: 'export' }
+    await expect(store.getTransaction(receipt.idempotencyKey)).resolves.toBeNull()
+    await store.saveTransaction(receipt, 'fixed-size-key')
+    await expect(store.getTransaction(receipt.idempotencyKey, 'fixed-size-key')).resolves.toEqual(receipt)
+  })
+
   it('stores transactions and processed order markers', async () => {
     const store = createStore()
     const transaction = {
@@ -60,6 +74,14 @@ describe('DatastoreCreditStore', () => {
 
     await store.saveTransaction(transaction)
     await expect(store.getTransaction('txn-1')).resolves.toEqual(transaction)
+
+    // A public ID can equal a new internal key without exposing or overwriting
+    // the old receipt stored under that exact name.
+    const exportReceipt = { idempotencyKey: 'sample-package', customerId: 'maker', type: 'export' }
+    await store.saveTransaction(exportReceipt, 'txn-1')
+    await expect(store.getTransaction('sample-package', 'txn-1')).resolves.toEqual(exportReceipt)
+    await expect(store.getTransaction('txn-1')).resolves.toEqual(transaction)
+    await expect(store.getTransaction('sample-package')).resolves.toBeNull()
 
     await expect(store.hasProcessedOrder('order-1')).resolves.toBe(false)
     await store.markOrderProcessed('order-1')

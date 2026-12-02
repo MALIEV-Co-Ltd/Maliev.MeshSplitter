@@ -1,11 +1,14 @@
 <template>
-  <div ref="container" class="preview-canvas"></div>
+  <div ref="container" class="preview-canvas" :class="{ 'drawing-cut-line': drawingCutLine }" @touchstart="onDrawingTouchStart">
+    <span v-if="stroke" class="cut-stroke" :style="strokeStyle" aria-hidden="true"></span>
+  </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { planeFromViewportStroke } from '../mesh/viewportCut'
 import { calculatePerspectiveFitDistance } from '../mesh/cameraFit'
 import { createCadSurfaceMaterial } from '../mesh/cadMaterial'
 import { resolvePreviewPixelRatio } from '../mesh/previewGeometry'
@@ -20,6 +23,9 @@ const props = defineProps({
   divisions: { type: Array, default: () => [2, 2, 1] },
   upAxis: { type: String, default: 'Z' },
   selectedChunkIndex: { type: Number, default: null },
+  drawingCutLine: { type: Boolean, default: false },
+  pickingCutPoint: { type: Boolean, default: false },
+  cutTargetIndex: { type: Number, default: null },
   previewInfo: { type: Object, default: null },
   isDark: { type: Boolean, default: false },
   connectorPositions: { type: Array, default: () => [] },
@@ -29,9 +35,11 @@ const props = defineProps({
   boundaryCandidates: { type: Array, default: () => [] },
   selectedBoundaryId: { type: String, default: null },
   scaleFactor: { type: Number, default: 1 },
+  cutPlane: { type: Object, default: null },
+  showBuildPreview: { type: Boolean, default: true },
 })
 
-const emit = defineEmits(['connector-drag-start', 'connector-drag-end'])
+const emit = defineEmits(['select-chunk', 'cut-point', 'cut-line', 'cut-line-missed', 'cancel-cut-line', 'connector-drag-start', 'connector-drag-end'])
 
 const container = ref(null)
 // Non-selected parts fade well back so the isolated part clearly stands out.
@@ -42,16 +50,29 @@ let ambientLight, keyLight, fillLight, rimLight
 let axisLines
 let problemEdgeOverlay = null
 let boundaryOverlay = null
+let cutPlaneOverlay = null
 // Bounding sphere of whatever the camera is currently framing. Used to keep the
 // near/far clipping planes sized to the model as the user zooms, so the mesh
 // never disappears at the extremes of the dolly range (which has no min/max).
 let framedSphere = null
+let userAdjustedCamera = false
 
 // Connector drag state
 let dragConnector = null
-let dragPlane = new THREE.Plane()
-let dragOffset = new THREE.Vector3()
-let isDragging = false
+const dragPlane = new THREE.Plane()
+const dragOffset = new THREE.Vector3()
+let dragPointerId = null
+let tap = null
+const stroke = ref(null)
+const strokeStyle = computed(() => {
+  const { start, end } = stroke.value
+  const dx = end.x - start.x
+  const dy = end.y - start.y
+  return {
+    left: start.x + 'px', top: start.y + 'px', width: Math.hypot(dx, dy) + 'px',
+    transform: 'rotate(' + Math.atan2(dy, dx) + 'rad)',
+  }
+})
 const raycaster = new THREE.Raycaster()
 const pointer = new THREE.Vector2()
 let markerAnimId = null
@@ -159,6 +180,7 @@ function initControls() {
 }
 
 function onControlsChange() {
+  userAdjustedCamera = true
   updateClippingPlanes()
   requestRender()
 }
@@ -179,6 +201,9 @@ function disposeGroup(group) {
 }
 
 function clearScene() {
+  tap = null
+  stopStroke()
+  if (dragConnector) finishConnectorDrag(false)
   disposeGroup(meshGroup)
   meshGroup = null
   if (axisLines) {
@@ -220,6 +245,7 @@ function showEmptyScene() {
   updateClippingPlanes()
   controls.target.set(0, 0, 0)
   controls.update()
+  userAdjustedCamera = false
   requestRender()
 }
 
@@ -266,7 +292,7 @@ function labelScaleForBox(box) {
 }
 
 function applyChunkVisibility(selectedChunkIndex) {
-  if (!meshGroup) return
+  if (!meshGroup || !props.chunks.length) return
   const hasSelection = selectedChunkIndex !== null
   const selectedChunk = hasSelection ? props.chunks.find(c => c.index === selectedChunkIndex) : null
   const isKeySelected = selectedChunk?.isKey === true
@@ -356,7 +382,7 @@ function roundRect(ctx, x, y, width, height, radius) {
   ctx.closePath()
 }
 
-function showOriginal(geometry, divisions) {
+function showOriginal(geometry, divisions, preserveUserView = false) {
   clearScene()
   if (!geometry) return
   meshGroup = new THREE.Group()
@@ -366,7 +392,7 @@ function showOriginal(geometry, divisions) {
   const mesh = new THREE.Mesh(geom, mat)
   meshGroup.add(mesh)
   scene.add(meshGroup)
-  drawGridOverlay(geometry, divisions)
+  if (props.showBuildPreview) drawGridOverlay(geometry, divisions)
   if (gridOverlay) {
     scene.remove(gridOverlay)
     meshGroup.add(gridOverlay)
@@ -379,7 +405,7 @@ function showOriginal(geometry, divisions) {
   // are the split preview, and the safe margin is already baked into how many
   // cuts there are.
   const singleCell = !divisions || divisions.every((d) => Number(d) <= 1)
-  if (singleCell) {
+  if (singleCell && props.showBuildPreview) {
     drawBuildVolume(props.buildVolume)
     if (buildVolumeOverlay) {
       buildVolumeOverlay.updateMatrixWorld(true)
@@ -387,7 +413,12 @@ function showOriginal(geometry, divisions) {
     }
   }
   setGrid(maxBoxExtent(box))
-  fitCamera(box)
+  if (preserveUserView && userAdjustedCamera) {
+    framedSphere = box.getBoundingSphere(new THREE.Sphere())
+    updateClippingPlanes()
+  } else {
+    fitCamera(box)
+  }
   requestRender()
 }
 
@@ -513,6 +544,7 @@ function fitCamera(box) {
   updateClippingPlanes()
   controls.target.copy(center)
   controls.update()
+  userAdjustedCamera = false
   requestRender()
 }
 
@@ -650,54 +682,134 @@ function getMarkerOffset(entry) {
   return 1.5
 }
 
-function getPointerNDC(event) {
+function setPointerRay(event) {
   const rect = renderer.domElement.getBoundingClientRect()
   pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
   pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+  camera.updateMatrixWorld()
+  raycaster.setFromCamera(pointer, camera)
 }
 
-function findConnectorMarker(intersects) {
-  for (const hit of intersects) {
-    if (hit.object.userData?.isConnectorMarker) {
-      return hit.object.userData.connectorId
+function modelSurfaces(restrictToTarget) {
+  // Direct mesh children are the original model or its displayed pieces.
+  return meshGroup?.children.filter(child => child.isMesh && child.visible &&
+    (!restrictToTarget || !props.chunks.length || child.userData.chunkIndex === props.cutTargetIndex)) ?? []
+}
+
+function strokePixel(event) {
+  const bounds = renderer.domElement.getBoundingClientRect()
+  return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+}
+
+function stopStroke() {
+  if (!stroke.value) return
+  const id = stroke.value.id
+  stroke.value = null
+  controls.enabled = true
+  if (renderer.domElement.hasPointerCapture(id)) renderer.domElement.releasePointerCapture(id)
+}
+
+function finishStroke(event) {
+  const start = stroke.value.start
+  const end = strokePixel(event)
+  stopStroke()
+  if (Math.hypot(end.x - start.x, end.y - start.y) < 8) return
+  const { width, height } = renderer.domElement.getBoundingClientRect()
+  const ndc = p => new THREE.Vector2(2 * p.x / width - 1, 1 - 2 * p.y / height)
+  const plane = planeFromViewportStroke(camera, modelSurfaces(true), ndc(start), ndc(end))
+  if (plane) emit('cut-line', plane)
+  else emit('cut-line-missed')
+}
+
+function onDrawingTouchStart(event) {
+  // Claim the native swipe as well as its pointer events. Otherwise mobile
+  // browsers may consume the next tap on the Cut button to stop a gesture.
+  if (props.drawingCutLine && event.cancelable) event.preventDefault()
+}
+
+function onDrawKeydown(event) {
+  if (event.key !== 'Escape' || !props.drawingCutLine) return
+  stopStroke()
+  emit('cancel-cut-line')
+  event.preventDefault()
+}
+
+watch(() => props.drawingCutLine, active => {
+  if (!active) stopStroke()
+})
+
+function pickSurface(event) {
+  if (!meshGroup || (!props.chunks.length && !props.pickingCutPoint)) return
+  setPointerRay(event)
+  if (Math.abs(pointer.x) > 1 || Math.abs(pointer.y) > 1) return
+  meshGroup.updateMatrixWorld(true)
+  const [hit] = raycaster.intersectObjects(modelSurfaces(props.pickingCutPoint), false)
+  if (props.pickingCutPoint) {
+    if (hit) {
+      const { x, y, z } = hit.point
+      emit('cut-point', { x, y, z })
     }
+  } else {
+    emit('select-chunk', hit?.object.userData.chunkIndex ?? null)
   }
-  return null
 }
 
 function onPointerDown(event) {
+  if (!event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    tap = null
+    if (stroke.value) stopStroke()
+    if (dragConnector) finishConnectorDrag(false)
+    return
+  }
   if (props.reapplyingConnectors) return
-  getPointerNDC(event)
-  raycaster.setFromCamera(pointer, camera)
-  const targets = connectorMarkers ? [connectorMarkers] : []
-  if (!targets.length) return
-  const intersects = raycaster.intersectObjects(targets, true)
-  const connectorId = findConnectorMarker(intersects)
-  if (!connectorId) return
-  const entry = props.connectorPositions.find(e => e.id === connectorId)
+  if (props.drawingCutLine) {
+    const start = strokePixel(event)
+    stroke.value = { id: event.pointerId, start, end: start }
+    controls.enabled = false
+    renderer.domElement.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    return
+  }
+  tap = { id: event.pointerId, x: event.clientX, y: event.clientY, tolerance: event.pointerType === 'touch' ? 8 : 4 }
+
+  if (props.pickingCutPoint || !connectorMarkers) return
+  setPointerRay(event)
+  connectorMarkers.updateMatrixWorld(true)
+  const [hit] = raycaster.intersectObjects(connectorMarkers.children, false)
+  if (!hit) return
+  const entry = props.connectorPositions.find(e => e.id === hit.object.userData.connectorId)
   if (!entry) return
+  tap = null
   const pos = new THREE.Vector3(entry.position.x, entry.position.y, entry.position.z)
-  const normal = new THREE.Vector3()
-  normal.setComponent(entry.axis, 1)
+  const normal = new THREE.Vector3().setComponent(entry.axis, 1)
   dragPlane.setFromNormalAndCoplanarPoint(normal, pos)
-  const planeIntersect = new THREE.Vector3()
-  raycaster.ray.intersectPlane(dragPlane, planeIntersect)
+  const planeIntersect = raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3())
   if (!planeIntersect) return
   dragOffset.copy(pos).sub(planeIntersect)
   dragConnector = entry
-  isDragging = true
+  dragPointerId = event.pointerId
   controls.enabled = false
+  renderer.domElement.setPointerCapture(event.pointerId)
   renderer.domElement.style.cursor = 'grabbing'
   emit('connector-drag-start', entry.id)
   event.preventDefault()
 }
 
+function checkTapMovement(event) {
+  if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > tap.tolerance) {
+    tap = null
+  }
+}
+
 function onPointerMove(event) {
-  if (!isDragging || !dragConnector) return
-  getPointerNDC(event)
-  raycaster.setFromCamera(pointer, camera)
-  const planeIntersect = new THREE.Vector3()
-  raycaster.ray.intersectPlane(dragPlane, planeIntersect)
+  if (stroke.value?.id === event.pointerId) {
+    stroke.value.end = strokePixel(event)
+    return
+  }
+  checkTapMovement(event)
+  if (!dragConnector || event.pointerId !== dragPointerId) return
+  setPointerRay(event)
+  const planeIntersect = raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3())
   if (!planeIntersect) return
   const rawPos = planeIntersect.add(dragOffset)
   const clampedPos = clampToFaceBounds(rawPos, dragConnector)
@@ -721,27 +833,43 @@ function onPointerMove(event) {
   requestRender()
 }
 
-function onPointerUp(event) {
-  if (!isDragging || !dragConnector) return
-  isDragging = false
-  controls.enabled = true
-  renderer.domElement.style.cursor = ''
+function finishConnectorDrag(commit) {
   const entry = dragConnector
+  const pointerId = dragPointerId
   dragConnector = null
-  const pos = new THREE.Vector3()
-  const marker = connectorMarkers?.children.find(
-    (c) => c.userData.connectorId === entry.id,
-  )
-  if (marker) {
-    const normal = new THREE.Vector3()
-    normal.setComponent(entry.axis, entry.plane > 0 ? 1 : -1)
-    pos.copy(marker.position).sub(normal.clone().multiplyScalar(getMarkerOffset(entry)))
-    marker.material.color.setHex(marker.userData.originalColor)
-    marker.material.opacity = 0.85
-  } else {
-    pos.set(entry.position.x, entry.position.y, entry.position.z)
+  dragPointerId = null
+  controls.enabled = true
+  const canvas = renderer.domElement
+  canvas.style.cursor = ''
+  if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId)
+  const marker = connectorMarkers?.children.find(c => c.userData.connectorId === entry.id)
+  const pos = marker?.userData.lastValidPos
+  const moved = pos && (pos.x !== entry.position.x || pos.y !== entry.position.y || pos.z !== entry.position.z)
+  if (commit && moved) emit('connector-drag-end', entry.id, { x: pos.x, y: pos.y, z: pos.z })
+  // The processor checks wall thickness as well as face bounds. Use its
+  // accepted position after release, including when it rejects the preview.
+  buildConnectorMarkers(props.connectorPositions)
+}
+
+function onPointerUp(event) {
+  if (stroke.value?.id === event.pointerId) {
+    finishStroke(event)
+    return
   }
-  emit('connector-drag-end', entry.id, { x: pos.x, y: pos.y, z: pos.z })
+  if (dragConnector && event.pointerId === dragPointerId) {
+    finishConnectorDrag(true)
+    return
+  }
+  checkTapMovement(event)
+  if (tap?.id !== event.pointerId) return
+  tap = null
+  if (!props.reapplyingConnectors) pickSurface(event)
+}
+
+function onPointerCancel(event) {
+  if (stroke.value?.id === event.pointerId) stopStroke()
+  if (tap?.id === event.pointerId) tap = null
+  if (dragConnector && event.pointerId === dragPointerId) finishConnectorDrag(false)
 }
 
 function clampToFaceBounds(position, entry) {
@@ -780,6 +908,7 @@ function isConnectorPositionValid(position, entry) {
 // (e.g. a voxel repair worker saturating a CPU core), where the uncollapsed
 // per-event cost is far more likely to be visibly felt.
 let resizeFrame = null
+let resizeObserver
 function onResize() {
   if (resizeFrame) return
   resizeFrame = requestAnimationFrame(() => {
@@ -801,20 +930,31 @@ onMounted(() => {
   initCamera()
   initControls()
   if (!props.meshGeometry) showEmptyScene()
+  drawCutPlane()
   requestRender()
   window.addEventListener('resize', onResize)
-  renderer.domElement.addEventListener('pointerdown', onPointerDown)
+  resizeObserver = new ResizeObserver(onResize)
+  resizeObserver.observe(container.value)
+  // Capture lets a connector claim the pointer before OrbitControls begins rotating.
+  renderer.domElement.addEventListener('pointerdown', onPointerDown, true)
+  renderer.domElement.addEventListener('lostpointercapture', onPointerCancel)
+  window.addEventListener('pointercancel', onPointerCancel)
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('keydown', onDrawKeydown)
 })
 
 onBeforeUnmount(() => {
   isUnmounting = true
   stopConnectorAnimation()
   window.removeEventListener('resize', onResize)
-  renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+  resizeObserver.disconnect()
+  renderer.domElement.removeEventListener('pointerdown', onPointerDown, true)
+  renderer.domElement.removeEventListener('lostpointercapture', onPointerCancel)
+  window.removeEventListener('pointercancel', onPointerCancel)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('keydown', onDrawKeydown)
   controls?.dispose()
   if (renderFrame) cancelAnimationFrame(renderFrame)
   if (resizeFrame) cancelAnimationFrame(resizeFrame)
@@ -827,18 +967,19 @@ onBeforeUnmount(() => {
     disposeGroup(boundaryOverlay)
     boundaryOverlay = null
   }
+  disposeGroup(cutPlaneOverlay)
   renderer?.dispose()
 })
 
-watch(() => props.chunks, (val) => {
+watch(() => props.chunks, (val, previous) => {
   if (val?.length > 0) {
     buildMeshes(val)
     buildConnectorMarkers(props.connectorPositions)
-  } else if (props.meshGeometry) {
-    showOriginal(props.meshGeometry, props.divisions)
-    buildConnectorMarkers([])
-  } else {
+  } else if (!props.meshGeometry) {
     clearScene()
+  } else if (previous?.length || !meshGroup) {
+    showOriginal(props.meshGeometry, props.divisions, true)
+    buildConnectorMarkers([])
   }
 })
 
@@ -913,6 +1054,36 @@ watch(() => props.problemEdges, (edges) => {
   requestRender()
 }, { deep: false })
 
+function drawCutPlane() {
+  disposeGroup(cutPlaneOverlay)
+  cutPlaneOverlay = null
+  const plane = props.cutPlane
+  if (!scene || !plane) return
+  const overlay = new THREE.Group()
+  const geometry = new THREE.PlaneGeometry(plane.size, plane.size)
+  const face = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    color: 0x09afba, opacity: 0.26, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+  }))
+  const border = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: 0x11aeb4 }))
+  const pivot = new THREE.Mesh(new THREE.SphereGeometry(plane.size * 0.009, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb442, depthTest: false }))
+  face.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3().fromArray(plane.normal))
+  border.quaternion.copy(face.quaternion)
+  face.position.fromArray(plane.center)
+  border.position.copy(face.position)
+  pivot.position.fromArray(plane.pivot)
+  face.renderOrder = 3
+  pivot.renderOrder = 4
+  overlay.add(face, border, pivot)
+  cutPlaneOverlay = overlay
+  scene.add(overlay)
+  requestRender()
+}
+
+watch(() => props.cutPlane, drawCutPlane)
+watch(() => props.showBuildPreview, () => {
+  if (props.meshGeometry && !props.chunks?.length) showOriginal(props.meshGeometry, props.divisions, true)
+})
+
 function drawBoundaryCandidates() {
   if (boundaryOverlay) disposeGroup(boundaryOverlay)
   boundaryOverlay = null
@@ -953,7 +1124,7 @@ watch(() => props.isDark, () => {
     if (gridOverlay) {
       gridOverlay = null
     }
-    drawGridOverlay(props.meshGeometry, props.divisions)
+    if (props.showBuildPreview) drawGridOverlay(props.meshGeometry, props.divisions)
     if (gridOverlay && meshGroup) {
       scene.remove(gridOverlay)
       meshGroup.add(gridOverlay)
@@ -995,3 +1166,19 @@ function frameToProblem() {
 
 defineExpose({ frameToProblem })
 </script>
+
+<style scoped>
+.preview-canvas { position: relative; }
+.drawing-cut-line :deep(canvas) { cursor: crosshair; }
+.cut-stroke {
+  position: absolute;
+  z-index: 2;
+  height: 3px;
+  margin-top: -1.5px;
+  transform-origin: left center;
+  border-radius: 2px;
+  background: #70f4ed;
+  box-shadow: 0 0 0 1px #16484e;
+  pointer-events: none;
+}
+</style>

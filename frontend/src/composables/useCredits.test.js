@@ -192,8 +192,9 @@ describe('useCredits', () => {
 
     await expect(credits.consumeExport({
       idempotencyKey: 'mesh:test.stl:1x1x1',
-    })).rejects.toThrow('No free exports or paid credits remain')
-    expect(credits.error.value).toBe('No free exports or paid credits remain')
+    })).rejects.toMatchObject({ status: 402, message: 'No free exports or paid credits remain' })
+    expect(credits.account.value.availableGenerations).toBe(0)
+    expect(credits.error.value).toBeNull()
   })
 
   it('allows demo mode without an API for tests', async () => {

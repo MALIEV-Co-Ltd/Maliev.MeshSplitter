@@ -17,7 +17,7 @@ MALIEV Co., Ltd. grants no permission to copy, modify, redistribute, host, sell,
 commercialize, or create derivative works from this code without prior written
 permission. See `LICENSE`.
 
-Customers get 3 free exports every month. Additional exports are sold as
+Customers get 10 free exports every month. Additional exports are sold as
 Shopify credit products and enforced by the credit ledger.
 
 ## Product shape
@@ -33,13 +33,13 @@ Shopify credit products and enforced by the credit ledger.
 
 ## Customer workflow
 
-1. Upload an STL in the storefront page.
+1. Open the workspace, follow or skip the guided tour, and load a sample or your own STL, OBJ or 3MF.
 2. Review watertight status, dimensions, and volume.
 3. Apply scale if needed.
-4. Define printer build volume and grid divisions.
+4. Split to fit the printer, choose a detected feature boundary, or position a cutting plane through the model.
 5. Split the model and review the generated parts.
 6. Add connector pegs/sockets when needed.
-7. Review labeled parts in the 3D canvas and part list.
+7. Select a part in the 3D view or the parts list. Draw a straight cut across a selected piece to split it again. Undo restores the previous cut.
 8. Spend one free or paid export credit to download the manifold-validated STL
    ZIP and assembly PDF.
 

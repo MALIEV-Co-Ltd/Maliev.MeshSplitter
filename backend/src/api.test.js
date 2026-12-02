@@ -37,7 +37,7 @@ describe('HTTP API', () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
-    expect(body.freeGenerationsPerMonth).toBe(3)
+    expect(body.freeGenerationsPerMonth).toBe(10)
     expect(body.creditPacks).toHaveLength(3)
   })
 
@@ -74,7 +74,7 @@ describe('HTTP API', () => {
 
     expect(response.status).toBe(200)
     expect(body.authenticated).toBe(true)
-    expect(body.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 3 })
+    expect(body.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 10 })
   })
 
   it('returns anonymous account state for signed app-proxy visitors without customer login', async () => {
@@ -108,7 +108,7 @@ describe('HTTP API', () => {
 
     expect(cookie).toContain('mesh_splitter_session=')
     expect(accountResponse.status).toBe(200)
-    expect(body.account).toMatchObject({ customerId: 'shopify:12345', freeRemaining: 3 })
+    expect(body.account).toMatchObject({ customerId: 'shopify:12345', freeRemaining: 10 })
   })
 
   it('serves public landing for anonymous app-proxy visitors', async () => {
@@ -235,7 +235,7 @@ describe('HTTP API', () => {
 
     expect(response.status).toBe(201)
     expect(body.transaction).toMatchObject({ source: 'free_monthly' })
-    expect(body.account.freeRemaining).toBe(2)
+    expect(body.account.freeRemaining).toBe(9)
     expect(body.authorization).toMatchObject({
       exportId: 'gen-1',
       fingerprint: expect.any(String),
@@ -448,8 +448,8 @@ describe('HTTP API', () => {
         fetch(`${secretBaseUrl}/api/account`, { headers: { 'x-mesh-customer-id': 'local-customer-1' } }),
         fetch(`${secretBaseUrl}/api/account`, { headers: { 'x-mesh-customer-id': 'local-customer-2' } }),
       ])
-      expect((await beforeReset[0].json()).account.freeRemaining).toBe(2)
-      expect((await beforeReset[1].json()).account.freeRemaining).toBe(2)
+      expect((await beforeReset[0].json()).account.freeRemaining).toBe(9)
+      expect((await beforeReset[1].json()).account.freeRemaining).toBe(9)
 
       const resetResponse = await fetch(`${secretBaseUrl}/api/admin/reset-credits`, {
         method: 'POST',
@@ -497,7 +497,7 @@ describe('HTTP API', () => {
       const beforeReset = await fetch(`${secretBaseUrl}/api/account`, {
         headers: { 'x-mesh-customer-id': 'local-customer' },
       })
-      expect((await beforeReset.json()).account.freeRemaining).toBe(2)
+      expect((await beforeReset.json()).account.freeRemaining).toBe(9)
 
       const resetResponse = await fetch(`${secretBaseUrl}/api/admin/reset-credits`, {
         method: 'POST',
@@ -510,48 +510,24 @@ describe('HTTP API', () => {
       const resetBody = await resetResponse.json()
 
       expect(resetResponse.status).toBe(200)
-      expect(resetBody.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 3, paidCredits: 0 })
+      expect(resetBody.account).toMatchObject({ customerId: 'local-customer', freeRemaining: 10, paidCredits: 0 })
     } finally {
       await new Promise(resolve => serverWithSecret.close(resolve))
     }
   })
 
   it('returns insufficient credits when monthly free exports and paid credits are exhausted', async () => {
-    await Promise.all([
-      fetch(`${baseUrl}/api/exports`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-mesh-customer-id': 'local-customer',
-        },
-        body: JSON.stringify({ idempotencyKey: 'export-1' }),
-      }),
-      fetch(`${baseUrl}/api/exports`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-mesh-customer-id': 'local-customer',
-        },
-        body: JSON.stringify({ idempotencyKey: 'export-2' }),
-      }),
-      fetch(`${baseUrl}/api/exports`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-mesh-customer-id': 'local-customer',
-        },
-        body: JSON.stringify({ idempotencyKey: 'export-3' }),
-      }),
-    ])
-
-    const exhausted = await fetch(`${baseUrl}/api/exports`, {
+    const exportRequest = n => fetch(`${baseUrl}/api/exports`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesh-customer-id': 'local-customer',
-      },
-      body: JSON.stringify({ idempotencyKey: 'export-4' }),
+      headers: { 'Content-Type': 'application/json', 'x-mesh-customer-id': 'local-customer' },
+      body: JSON.stringify({ idempotencyKey: `export-${n}` }),
     })
+    for (let n = 1; n <= 10; n++) {
+      expect((await exportRequest(n)).status).toBe(201)
+    }
+    const retry = await (await exportRequest(1)).json()
+    expect(retry.account.freeRemaining).toBe(0)
+    const exhausted = await exportRequest(11)
     const body = await exhausted.json()
 
     expect(exhausted.status).toBe(402)
@@ -590,7 +566,7 @@ describe('HTTP API', () => {
         headers: { 'x-mesh-customer-id': 'regular-user' },
       })
       const shopperBody = await shopperAccount.json()
-      expect(shopperBody.account).toMatchObject({ freeLimit: 3, freeRemaining: 3 })
+      expect(shopperBody.account).toMatchObject({ freeLimit: 10, freeRemaining: 10 })
 
       // Staff can consume past the normal 3-free limit.
       let lastBody
@@ -624,7 +600,7 @@ describe('HTTP API', () => {
     expect(response.status).toBe(201)
     expect(body.transaction.type).toBe('export')
     expect(body.transaction.metadata.requestType).toBe('generation')
-    expect(body.account.freeRemaining).toBe(2)
+    expect(body.account.freeRemaining).toBe(9)
   })
 
   it('credits paid Shopify order webhooks', async () => {

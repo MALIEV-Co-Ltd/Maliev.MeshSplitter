@@ -27,8 +27,7 @@ describe('PartList', () => {
       },
     })
 
-    const card = wrapper.find('.cursor-pointer')
-    expect(card.classes()).toContain('ring-2')
+    expect(wrapper.get('button').attributes('aria-pressed')).toBe('true')
   })
 
   it('consolidates key chunks into a single row and selects the first key when clicked', async () => {

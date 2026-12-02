@@ -57,7 +57,7 @@ test.describe('Mesh Split Application', () => {
 
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
     const modeLabels = page.locator('input[name="split-mode"]').locator('..')
-    await expect(modeLabels).toHaveCount(3)
+    await expect(modeLabels).toHaveCount(4)
     const labels = await modeLabels.all()
     for (let labelIndex = 0; labelIndex < labels.length; labelIndex += 1) {
       const label = labels[labelIndex]
@@ -71,7 +71,7 @@ test.describe('Mesh Split Application', () => {
         }
       })
       expect(metrics.whiteSpace).toBe('nowrap')
-      expect(metrics.cursor).toBe(labelIndex === 2 ? 'not-allowed' : 'pointer')
+      expect(metrics.cursor).toBe(await label.locator('input').isDisabled() ? 'not-allowed' : 'pointer')
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth)
     }
   })
@@ -260,7 +260,7 @@ test.describe('public presentation', () => {
     await expect(page.locator('#pricing')).toContainText('Starter Credit Pack')
     await expect(page.locator('#pricing')).toContainText('Maker Credit Pack')
     await expect(page.locator('#pricing .price-plan')).toHaveCount(3)
-    for (const [handle, credits, amount] of [['starter', 10, '329'], ['maker', 30, '879'], ['studio', 100, '2,490']]) {
+    for (const [handle, credits, amount] of [['starter', 10, '99'], ['maker', 30, '249'], ['studio', 100, '699']]) {
       const plan = page.locator(`#pricing a[href$="/products/mesh-splitter-${handle}-credit-pack"]`)
       await expect(plan.locator('h3')).toHaveText(`${credits} credits`)
       await expect(plan.locator('.plan-price > span')).toContainText(amount)
@@ -335,7 +335,7 @@ test.describe('public presentation', () => {
     expect(await page.evaluate(() => localStorage.getItem('meshSplitterLocale'))).toBe('th')
     await expect(page.getByRole('link', { name: 'เปิด MeshSplitter' }).first()).toBeVisible()
     await expect(page.locator('#pricing')).toContainText('เครดิตส่งออกไฟล์')
-    await expect(page.locator('#pricing .free-plan h3')).toHaveText('ส่งออกฟรี 3 ครั้ง')
+    await expect(page.locator('#pricing .free-plan h3')).toHaveText('ส่งออกฟรี 10 ครั้ง')
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
   })
 

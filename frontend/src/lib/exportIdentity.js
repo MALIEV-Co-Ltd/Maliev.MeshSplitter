@@ -49,8 +49,21 @@ export function connectorSignature(config) {
   ].join(',')
 }
 
+// Fold each applied plane and its target into a bounded-size history. This
+// deterministic 64-bit FNV-1a hash is an identity, not an authorization token.
+export function planeCutIdentity(previous, target, { normal, distance }) {
+  // Reversing a screen stroke can introduce roundoff at its picked point.
+  const values = [previous || 'source', target ?? 'source', ...normal.map(n => Number(n.toFixed(10))), Number(distance.toFixed(8))]
+  let hash = 14695981039346656037n
+  for (const char of values.join('|')) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(char.charCodeAt(0))) * 1099511628211n)
+  }
+  return hash.toString(16).padStart(16, '0')
+}
+
 function splitSignature(options) {
   if (!options || !options.mode || options.mode === 'build-volume') return 'build-volume'
+  if (options.mode === 'plane') return `plane,${options.cutIdentity}`
   return [options.mode, options.boundaryId || '', options.method || 'topology'].join(',')
 }
 

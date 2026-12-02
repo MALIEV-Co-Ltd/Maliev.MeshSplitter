@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries as mergeIndexedGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import manifoldWasmUrl from 'manifold-3d/manifold.wasm?url'
 import malievLogoWhiteSvg from '../assets/logos/maliev-wordmark-white.svg?raw'
 import { voxelRemeshGeometry } from './voxelRemesh.js'
@@ -858,6 +859,73 @@ export function yieldToMain() {
   return new Promise(resolve => {
     requestAnimationFrame(() => setTimeout(resolve, 0))
   })
+}
+
+// Decompose returns oriented surface shells. A sealed void belongs to its
+// nearest enclosing positive shell, while a disconnected ornament is its own part.
+function groupCutShells(shells) {
+  const bodies = shells.filter(shell => shell.volume() > 0).map(outer => [outer])
+  for (const cavity of shells.filter(shell => shell.volume() < 0)) {
+    const point = Array.from(cavity.getMesh().vertProperties.slice(0, 3))
+    const candidates = bodies.filter(([outer]) => {
+      const box = outer.boundingBox()
+      if (point.some((v, i) => v < box.min[i] || v > box.max[i])) return false
+      const length = Math.hypot(...box.max.map((v, i) => v - box.min[i])) + 1
+      const direction = [1, 0.413, 0.237]
+      const end = point.map((v, i) => v + length * direction[i])
+      const hit = outer.rayCast(point, end)[0]
+      return hit && hit.normal.reduce((dot, v, i) => dot + v * direction[i], 0) > 0
+    })
+    candidates.sort(([a], [b]) => a.volume() - b.volume())
+    if (!candidates.length) throw new Error('Could not preserve an enclosed cavity in this cut.')
+    candidates[0].push(cavity)
+  }
+  return bodies
+}
+
+// Manifold triangulates both caps, including multiple loops or holes in the cut.
+export async function splitMeshByPlane(geometry, { normal, distance }) {
+  if (!Array.isArray(normal) || normal.length !== 3 || !normal.every(Number.isFinite)
+      || !Math.hypot(...normal) || !Number.isFinite(distance)) {
+    throw new Error('Invalid cutting plane.')
+  }
+  const manifold = await getManifoldModule()
+  const solid = manifold.Manifold.ofMesh(geometryToManifoldMesh(geometry, manifold))
+  let halves = []
+  try {
+    if (solid.status() !== 'NoError' || solid.isEmpty()) throw new Error('The cut requires a watertight mesh.')
+    halves = solid.splitByPlane(normal, distance)
+    if (halves.some(half => half.status() !== 'NoError')) throw new Error('The cutting plane produced an invalid solid.')
+    // A plane between two disconnected bodies also produces two nonempty
+    // halves, but adds no cap area. Treat that as a miss just like a tangent.
+    const area = solid.surfaceArea()
+    if (halves.some(half => half.isEmpty() || half.volume() <= 0)
+        || halves[0].surfaceArea() + halves[1].surfaceArea() <= area + area * 1e-12) {
+      throw new Error('Move the plane through the model to make a cut.')
+    }
+    const chunks = []
+    for (const half of halves) {
+      const shells = half.decompose()
+      try {
+        for (const group of groupCutShells(shells)) {
+          const surfaces = group.map(shell => manifoldMeshToGeometry(shell.getMesh()))
+          const geometry = surfaces.length === 1 ? surfaces[0] : mergeIndexedGeometries(surfaces)
+          if (surfaces.length > 1) surfaces.forEach(surface => surface.dispose())
+          geometry.computeBoundingBox()
+          chunks.push({
+            geometry, centroid: computeCentroid(geometry), volume: group.reduce((sum, shell) => sum + shell.volume(), 0),
+            manifoldStatus: half.status(),
+          })
+        }
+      } finally {
+        shells.forEach(shell => shell.delete())
+      }
+    }
+    return chunks
+  } finally {
+    halves.forEach(half => half.delete())
+    solid.delete()
+  }
 }
 
 export async function splitMeshManifold(mesh, buildVolume, gridDivisions) {

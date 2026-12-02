@@ -11,12 +11,12 @@ beforeAll(() => {
 })
 
 describe('SplitConfig', () => {
-  it('offers build-volume, feature-boundary, and color-boundary split modes', async () => {
+  it('offers grid, cut-plane, feature-boundary, and color-boundary split modes', async () => {
     const wrapper = mount(SplitConfig, {
       props: { v: [250, 250, 250], ok: true, colorBoundaryAvailable: true, boundaryCandidates: [{ id: 'loop-1', score: 0.9 }] },
     })
 
-    expect(wrapper.findAll('[name="split-mode"]')).toHaveLength(3)
+    expect(wrapper.findAll('[name="split-mode"]').map(input => input.element.value)).toEqual(['build-volume', 'plane', 'feature', 'color'])
     await wrapper.get('[value="feature"]').setValue()
     expect(wrapper.emitted('analyze-boundaries').at(-1)).toEqual(['feature'])
     expect(wrapper.text()).toContain('Boundary 1')
