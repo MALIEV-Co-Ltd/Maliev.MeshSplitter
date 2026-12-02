@@ -1,1 +1,1 @@
-Mesh Splitter helps makers, studios, and small production teams turn oversized STL files into labeled, print-ready assemblies. See how the app handles upload inspection, build-volume fitting, connector-aware splitting, 3D review, STL ZIP export, and PDF assembly guidance.
+Split oversized STL models to fit your 3D printer, check the parts in 3D and download labeled STL files with a PDF assembly guide. Mesh Splitter is free to use and works without an account.

@@ -1,4 +1,4 @@
-import { markRaw, readonly, ref, shallowRef } from 'vue'
+import { computed, markRaw, readonly, ref, shallowRef } from 'vue'
 import * as THREE from 'three'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import {
@@ -8,9 +8,10 @@ import {
   computeProblemEdges,
   exportPackage,
   isWatertightAuthoritative,
-  prepareExportChunks,
   repairMeshGeometryRobust,
   splitMeshManifold,
+  splitMeshByPlane,
+  orderPartsByConnectivity,
   validateConnectorPosition,
   validateManifold,
   yieldToMain,
@@ -34,6 +35,8 @@ export function useMeshProcessor(options = {}) {
   const previewInfo = shallowRef(null)
   const splitChunks = shallowRef([])
   const cleanSplitChunks = shallowRef([])
+  const undoCut = shallowRef(null)
+  const canUndoCut = computed(() => !!undoCut.value)
   const chunks = shallowRef([])
   const previewChunks = shallowRef([])
   const connectorPositions = ref([])
@@ -44,6 +47,7 @@ export function useMeshProcessor(options = {}) {
   const resolvedAlignment = ref(null)
   const reapplyingConnectors = ref(false)
   let lastConnectorConfig = null
+  let activeConnectorRebuild = null
   const loading = ref(false)
   const progressLabel = ref('')
   const progressLabels = ref({
@@ -105,9 +109,15 @@ export function useMeshProcessor(options = {}) {
         max: { x: box.max.x, y: box.max.y, z: box.max.z },
       },
     }
+    undoCut.value = null
+    reapplyingConnectors.value = false
     meshGeometry.value = markRaw(geometry)
     setPreviewMeshGeometry(geometry)
     splitChunks.value = []
+    cleanSplitChunks.value = []
+    connectorPositions.value = []
+    resolvedAlignment.value = null
+    lastConnectorConfig = null
     chunks.value = []
     disposePreviewChunks()
     previewChunks.value = []
@@ -322,7 +332,6 @@ export function useMeshProcessor(options = {}) {
       clearance: config.clearance,
       requestedCount: config.perFace,
     })
-    resolvedAlignment.value = resolved
     if (!resolved.viable) throw new Error('No safe square-taper alignment pocket fits this split boundary.')
     return {
       ...config,
@@ -338,26 +347,7 @@ export function useMeshProcessor(options = {}) {
   async function splitSelectedBoundary(config = {}) {
     const candidate = boundaryCandidates.value.find((item) => item.id === selectedBoundaryId.value)
     if (!candidate) throw new Error('Select a boundary before splitting.')
-    loading.value = true
-    progressLabel.value = progressLabels.value.splitting
-    error.value = null
-    try {
-      const geometry = applyScale(meshGeometry.value, scaleFactor.value)
-      const rawChunks = await splitMeshAtBoundary(geometry, candidate)
-      splitChunks.value = rawChunks.map((chunk, index) => ({ ...chunk, geometry: markRaw(chunk.geometry), color: COLORS[index % COLORS.length] }))
-      cleanSplitChunks.value = splitChunks.value
-      chunks.value = decorateChunks(splitChunks.value)
-      setPreviewChunks(chunks.value)
-      const resolvedConfig = autoAlignmentConfig(rawChunks, config)
-      if (resolvedConfig?.type && resolvedConfig.type !== 'None') await applyConnectors(resolvedConfig)
-      generateThumbnails()
-      return chunks.value
-    } catch (e) {
-      error.value = e.message
-      throw e
-    } finally {
-      loading.value = false
-    }
+    return performConfiguredSplit(geometry => splitMeshAtBoundary(geometry, candidate), config, true)
   }
 
   function acceptRepair() {
@@ -477,7 +467,13 @@ export function useMeshProcessor(options = {}) {
     try {
       scaleFactor.value = Number(value)
       updateMeshInfoArithmetic(Number(value))
+      undoCut.value = null
+      reapplyingConnectors.value = false
       splitChunks.value = []
+      cleanSplitChunks.value = []
+      connectorPositions.value = []
+      resolvedAlignment.value = null
+      lastConnectorConfig = null
       chunks.value = []
       disposePreviewChunks()
       previewChunks.value = []
@@ -489,33 +485,116 @@ export function useMeshProcessor(options = {}) {
     }
   }
 
-  async function split(bv, divisions) {
+  function split(bv, divisions, config) {
+    return performConfiguredSplit(geometry => splitMeshManifold(new THREE.Mesh(geometry), bv, divisions), config)
+  }
+
+  // Publish one complete assembly. A failed connector fit or boolean must
+  // leave the previous parts, preview, and undo available.
+  async function performConfiguredSplit(makeParts, config, autoSize = false) {
     loading.value = true
     progressLabel.value = progressLabels.value.splitting
     error.value = null
+    const source = meshGeometry.value
+    const scale = scaleFactor.value
+    const previous = splitChunks.value
+    let scaled
     try {
-      const scaledGeo = applyScale(meshGeometry.value, scaleFactor.value)
-      const mesh = new THREE.Mesh(scaledGeo)
-      const rawChunks = await splitMeshManifold(mesh, bv, divisions)
+      scaled = applyScale(source, scale)
+      const parts = await makeParts(scaled)
+      const base = parts.map((part, i) => ({ ...part, geometry: markRaw(part.geometry), color: COLORS[i % COLORS.length] }))
+      const settings = autoSize ? autoAlignmentConfig(base, config) : config
+      const withConnectors = settings?.type && settings.type !== 'None'
+      const { updated, manifest } = withConnectors ? await buildConnectorResult(base, settings) : { updated: base, manifest: [] }
+      if (previous !== splitChunks.value || source !== meshGeometry.value || scale !== scaleFactor.value) return false
       progressLabel.value = progressLabels.value.processing
-      splitChunks.value = rawChunks.map((chunk, i) => ({
-        ...chunk,
-        geometry: markRaw(chunk.geometry),
-        color: COLORS[i % COLORS.length],
-      }))
+      const finished = decorateChunks(updated)
+      setPreviewChunks(finished)
+      splitChunks.value = base
+      cleanSplitChunks.value = base
+      connectorPositions.value = manifest
+      resolvedAlignment.value = settings?.resolvedAlignment ?? null
+      lastConnectorConfig = withConnectors ? settings : null
+      chunks.value = finished
+      undoCut.value = null
+      generateThumbnails()
+      return finished
+    } catch (e) {
+      error.value = e.message
+      if (e.boundaryData) problemEdges.value = e.boundaryData
+      throw e
+    } finally {
+      scaled?.dispose()
+      loading.value = false
+    }
+  }
+
+  async function cutWithPlane(plane, targetIndex, editorState) {
+    loading.value = true
+    progressLabel.value = progressLabels.value.splitting
+    error.value = null
+    const source = meshGeometry.value
+    const scale = scaleFactor.value
+    const previousSplit = splitChunks.value
+    let scaledSource
+    try {
+      const previous = targetIndex === null ? [] : chunks.value
+      const target = previous.find(chunk => chunk.index === targetIndex)
+      if (targetIndex !== null && (!target || target.isKey)) throw new Error('Select a model part to cut.')
+      if (!target) scaledSource = applyScale(source, scale)
+      await yieldToMain()
+      const pieces = await splitMeshByPlane(target?.geometry || scaledSource, plane)
+      if (source !== meshGeometry.value || scale !== scaleFactor.value || previousSplit !== splitChunks.value) {
+        pieces.forEach(piece => piece.geometry.dispose())
+        return false
+      }
+      const next = [...previous]
+      for (const [i, piece] of pieces.entries()) {
+        const index = target && i === 0 ? target.index : next.length
+        next[index] = { ...piece, geometry: markRaw(piece.geometry), index, label: `P${String(index + 1).padStart(2, '0')}`, color: COLORS[index % COLORS.length] }
+      }
+      // Retain references, not copies of geometry. One undo keeps only the
+      // replaced body (or old assembly for a source restart) alive.
+      undoCut.value = {
+        split: previousSplit, clean: cleanSplitChunks.value, final: chunks.value,
+        connectors: connectorPositions.value, config: lastConnectorConfig, alignment: resolvedAlignment.value, editorState,
+      }
+      splitChunks.value = orderPartsByConnectivity(next)
       cleanSplitChunks.value = splitChunks.value
       connectorPositions.value = []
       lastConnectorConfig = null
+      resolvedAlignment.value = null
       chunks.value = decorateChunks(splitChunks.value)
       setPreviewChunks(chunks.value)
       generateThumbnails()
-    } catch (e) {
-      error.value = e.message
-      problemEdges.value = e.boundaryData || []
-      throw e
+      return true
     } finally {
+      scaledSource?.dispose()
       loading.value = false
     }
+  }
+
+  function undoPlaneCut() {
+    const saved = undoCut.value
+    if (!saved || loading.value || reapplyingConnectors.value) return null
+    undoCut.value = null
+    splitChunks.value = saved.split
+    cleanSplitChunks.value = saved.clean
+    chunks.value = saved.final
+    connectorPositions.value = saved.connectors
+    lastConnectorConfig = saved.config
+    resolvedAlignment.value = saved.alignment
+    setPreviewChunks(chunks.value)
+    if (chunks.value.length) generateThumbnails()
+    return saved.editorState
+  }
+
+  async function buildConnectorResult(base, config) {
+    progressLabel.value = progressLabels.value.analyzing
+    const manifest = await computeConnectorPositions(base, config)
+    progressLabel.value = progressLabels.value.adding
+    const updated = await applyConnectorsFromManifest(base, manifest)
+    return { manifest, updated }
   }
 
   async function applyConnectors(config) {
@@ -524,9 +603,7 @@ export function useMeshProcessor(options = {}) {
     error.value = null
     try {
       const base = splitChunks.value.length > 0 ? splitChunks.value : chunks.value
-      const manifest = await computeConnectorPositions(base, config)
-      progressLabel.value = progressLabels.value.adding
-      const updated = await applyConnectorsFromManifest(base, manifest)
+      const { manifest, updated } = await buildConnectorResult(base, config)
       connectorPositions.value = manifest
       lastConnectorConfig = config
       chunks.value = decorateChunks(updated)
@@ -541,66 +618,59 @@ export function useMeshProcessor(options = {}) {
   }
 
   async function updateConnectorPosition(id, newPosition) {
+    if (loading.value || reapplyingConnectors.value) return
     const manifest = connectorPositions.value
     const entry = manifest.find(e => e.id === id)
     if (!entry) return
-    const valid = validateConnectorPosition(
-      cleanSplitChunks.value.length > 0 ? cleanSplitChunks.value : chunks.value,
-      entry,
-      newPosition,
-    )
+    const source = meshGeometry.value
+    const scale = scaleFactor.value
+    const splitState = splitChunks.value
+    const base = cleanSplitChunks.value.length ? cleanSplitChunks.value : splitState
+    const valid = validateConnectorPosition(base.length ? base : chunks.value, entry, newPosition)
     if (!valid.valid) return
-    entry.position = { x: newPosition.x, y: newPosition.y, z: newPosition.z }
-    entry.safeDepth = valid.safeDepth
+    const moved = { ...entry, position: { x: newPosition.x, y: newPosition.y, z: newPosition.z }, safeDepth: valid.safeDepth }
+    const updatedManifest = manifest.map(item => item === entry ? moved : item)
+    const stillCurrent = () => meshGeometry.value === source && scaleFactor.value === scale
+      && splitChunks.value === splitState && connectorPositions.value === manifest
+
+    activeConnectorRebuild = manifest
     reapplyingConnectors.value = true
     progressLabel.value = progressLabels.value.updating
     try {
-      const base = cleanSplitChunks.value.length > 0 ? cleanSplitChunks.value : splitChunks.value
-      const updated = await applyConnectorsFromManifest(base, manifest)
+      const updated = await applyConnectorsFromManifest(base, updatedManifest)
+      if (!stillCurrent()) {
+        const originals = new Set(base.map(chunk => chunk.geometry))
+        updated.forEach(chunk => { if (!originals.has(chunk.geometry)) chunk.geometry.dispose() })
+        return
+      }
+      connectorPositions.value = updatedManifest
       chunks.value = decorateChunks(updated)
       setPreviewChunks(chunks.value)
       generateThumbnails()
     } catch (e) {
+      if (!stillCurrent()) return
       error.value = e.message
       throw e
     } finally {
-      reapplyingConnectors.value = false
-    }
-  }
-
-  // Repair + validate the parts up front, before any credit is charged, so a
-  // customer is never billed for an export that cannot be produced. Returns the
-  // exportable parts and any that had to be isolated. Throws only when nothing
-  // is exportable (caller must charge nothing in that case).
-  async function prepareExport() {
-    loading.value = true
-    error.value = null
-    try {
-      return await prepareExportChunks(chunks.value)
-    } catch (e) {
-      error.value = e.message
-      throw e
-    } finally {
-      loading.value = false
+      if (activeConnectorRebuild === manifest) {
+        activeConnectorRebuild = null
+        reapplyingConnectors.value = false
+      }
     }
   }
 
   async function buildExportPackage(options = {}) {
+    const sourceFilename = meshInfo.value?.filename
     loading.value = true
     error.value = null
     try {
       const blob = await exportPackage(chunks.value, buildVolume.value, {
         appUrl: import.meta.env.VITE_MESH_SPLITTER_PUBLIC_URL || 'https://shop.maliev.com/tools/mesh-splitter',
         sourceGeometry: meshGeometry.value,
-        sourceFilename: meshInfo.value?.filename,
+        sourceFilename,
         locale: options.locale,
-        exportAuthorization: options.authorization,
-        preparedExportable: options.preparedExportable,
-        preparedFailed: options.preparedFailed,
       })
-      const filename = meshInfo.value?.filename
-        ? meshInfo.value.filename.replace(/\.stl$/i, '')
-        : 'mesh-split'
+      const filename = sourceFilename?.replace(/\.stl$/i, '') || 'mesh-split'
       return { blob, filename: `${filename}-mesh-splitter-package.zip` }
     } catch (e) {
       error.value = e.message
@@ -642,6 +712,7 @@ export function useMeshProcessor(options = {}) {
   }
 
   function clearMesh() {
+    undoCut.value = null
     voxelRepairAbortController?.abort()
     voxelRepairAbortController = null
     voxelRepairRunning.value = false
@@ -710,11 +781,13 @@ export function useMeshProcessor(options = {}) {
     analyzeSplitBoundaries,
     selectBoundary,
     splitSelectedBoundary,
+    cutWithPlane,
+    canUndoCut,
+    undoPlaneCut,
     setScaleFactor,
     split,
     applyConnectors,
     updateConnectorPosition,
-    prepareExport,
     buildExportPackage,
     saveBlob,
     downloadExportPackage,
@@ -769,10 +842,10 @@ export function useMeshProcessor(options = {}) {
   }
 
   function setPreviewChunks(sourceChunks) {
-    disposePreviewChunks()
     if (!sourceChunks?.length) {
-      previewChunks.value = []
       if (meshGeometry.value) setPreviewMeshGeometry(meshGeometry.value)
+      disposePreviewChunks()
+      previewChunks.value = []
       return
     }
 
@@ -797,8 +870,11 @@ export function useMeshProcessor(options = {}) {
         },
       }
     })
-    previewChunks.value = previews.map(({ chunk }) => chunk)
-    previewInfo.value = summarizePreview(previews.map(({ preview }) => preview))
+    const nextPreview = previews.map(({ chunk }) => chunk)
+    const summary = summarizePreview(previews.map(({ preview }) => preview))
+    disposePreviewChunks()
+    previewChunks.value = nextPreview
+    previewInfo.value = summary
   }
 
   function summarizePreview(previews) {

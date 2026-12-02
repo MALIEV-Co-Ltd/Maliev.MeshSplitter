@@ -1,23 +1,23 @@
 <template>
   <div class="mobile-action-bar">
+    <p v-if="error" class="package-error" role="alert">{{ error }}</p>
     <Button
       class="mab-btn"
       data-testid="bar-split"
-      :disabled="!canSplit || loading"
+      :disabled="!canSplit || loading || exporting"
       @click="$emit('split')"
     >
-      <span v-if="loading" class="split-spinner" />
-      {{ loading ? (progressLabel || labels.working) : labels.splitMesh }}
+      <span v-if="loading && !exporting" class="split-spinner" />
+      {{ loading && !exporting ? (progressLabel || labels.working) : labels.splitMesh }}
     </Button>
     <button
       type="button"
       class="mab-btn mab-btn--export"
       data-testid="bar-export"
-      :disabled="!hasChunks || loading"
+      :disabled="!hasChunks || loading || exporting"
       @click="$emit('export-package')"
     >
-      <span>{{ labels.export }}</span>
-      <small v-if="cost?.label">{{ cost.label }}</small>
+      <span>{{ exporting ? labels.preparing : labels.export }}</span>
     </button>
   </div>
 </template>
@@ -29,11 +29,12 @@ defineProps({
   canSplit: { type: Boolean, default: false },
   hasChunks: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
+  exporting: { type: Boolean, default: false },
   progressLabel: { type: String, default: '' },
-  cost: { type: Object, default: () => ({}) },
+  error: { type: String, default: '' },
   labels: {
     type: Object,
-    default: () => ({ splitMesh: 'Split', export: 'Export', working: 'Working…' }),
+    default: () => ({ splitMesh: 'Split', export: 'Export', preparing: 'Preparing package…', working: 'Working…' }),
   },
 })
 defineEmits(['split', 'export-package'])

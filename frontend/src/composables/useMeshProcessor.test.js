@@ -13,7 +13,6 @@ const {
   mockExportPackage,
   mockExportStl,
   mockExportPdf,
-  mockPrepareExportChunks,
   mockRepairMeshGeometryRobust,
   mockComputeProblemEdges,
   mockIsWatertightAuthoritative,
@@ -31,7 +30,6 @@ const {
   mockExportPackage: vi.fn(),
   mockExportStl: vi.fn(),
   mockExportPdf: vi.fn(),
-  mockPrepareExportChunks: vi.fn(),
   mockRepairMeshGeometryRobust: vi.fn(),
   mockComputeProblemEdges: vi.fn(),
   mockIsWatertightAuthoritative: vi.fn(),
@@ -52,7 +50,6 @@ vi.mock('../mesh/meshProcessor', () => ({
   exportPackage: mockExportPackage,
   exportStl: mockExportStl,
   exportPdf: mockExportPdf,
-  prepareExportChunks: mockPrepareExportChunks,
   repairMeshGeometryRobust: mockRepairMeshGeometryRobust,
   computeProblemEdges: mockComputeProblemEdges,
   isWatertightAuthoritative: mockIsWatertightAuthoritative,
@@ -382,6 +379,28 @@ describe('useMeshProcessor', () => {
     })
   })
 
+  it('retains previous parts and connector positions if generating a new grid connector fails', async () => {
+    const geometry = createMockGeometry()
+    mockStlParse.mockReturnValue(geometry)
+    mockValidateManifold.mockReturnValue({ watertight: true, volume: 1000, faceCount: 12, vertCount: 24 })
+    const parts = [{ index: 0, geometry, label: 'original part', volume: 1000, centroid: new THREE.Vector3() }]
+    mockSplitMeshManifold.mockResolvedValue(parts)
+    mockComputeConnectorPositions.mockResolvedValue([{ id: 'first' }])
+    mockApplyConnectorsFromManifest.mockResolvedValueOnce(parts)
+    const mesh = useMeshProcessor()
+    await mesh.loadStl(createMockFile('part.stl'))
+    await mesh.split([100, 100, 100], [1, 1, 1])
+    await mesh.applyConnectors({ type: 'Dowel' })
+    const priorGeometry = mesh.chunks.value[0].geometry
+    const priorPreview = mesh.previewChunks.value[0].geometry
+    mockSplitMeshManifold.mockResolvedValue([{ ...parts[0], label: 'new part', geometry: createMockGeometry() }])
+    mockApplyConnectorsFromManifest.mockRejectedValueOnce(new Error('connector boolean failed'))
+    await expect(mesh.split([50, 50, 50], [2, 1, 1], { type: 'Key' })).rejects.toThrow('connector boolean failed')
+    expect(mesh.chunks.value[0].geometry).toBe(priorGeometry)
+    expect(mesh.previewChunks.value[0].geometry).toBe(priorPreview)
+    expect(mesh.connectorPositions.value).toEqual([{ id: 'first' }])
+  })
+
   describe('applyConnectors', () => {
     it('uses baseline split chunks so connector updates replace prior connectors', async () => {
       const geometry = createMockGeometry()
@@ -448,6 +467,29 @@ describe('useMeshProcessor', () => {
   })
 
   describe('updateConnectorPosition', () => {
+    it('drops a pending connector rebuild when scaling clears the old assembly', async () => {
+      const geometry = createMockGeometry()
+      mockStlParse.mockReturnValue(geometry)
+      mockValidateManifold.mockReturnValue({ watertight: true, volume: 1000, faceCount: 12, vertCount: 24 })
+      const parts = [{ index: 0, geometry, label: 'P01', volume: 1000, centroid: new THREE.Vector3() }]
+      mockSplitMeshManifold.mockResolvedValue(parts)
+      mockComputeConnectorPositions.mockResolvedValue([{ id: 'connector', position: { x: 0, y: 0, z: 0 } }])
+      let finish
+      mockApplyConnectorsFromManifest.mockResolvedValueOnce(parts).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      mockValidateConnectorPosition.mockReturnValue({ valid: true, safeDepth: 2 })
+      const mesh = useMeshProcessor()
+      await mesh.loadStl(createMockFile('part.stl'))
+      await mesh.split([100, 100, 100], [1, 1, 1])
+      await mesh.applyConnectors({ type: 'Dowel' })
+      const pending = mesh.updateConnectorPosition('connector', { x: 1, y: 1, z: 1 })
+      mesh.setScaleFactor(2)
+      finish(parts)
+      await pending
+      expect(mesh.chunks.value).toEqual([])
+      expect(mesh.connectorPositions.value).toEqual([])
+      expect(mesh.reapplyingConnectors.value).toBe(false)
+    })
+
     it('does nothing when connector id is unknown', async () => {
       const geometry = createMockGeometry()
       mockStlParse.mockReturnValue(geometry)

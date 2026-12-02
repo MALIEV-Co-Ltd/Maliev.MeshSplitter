@@ -35,6 +35,10 @@
       <div
         v-if="!meshInfo && !awaitingObjCompanions"
         class="drop-zone"
+        role="button"
+        tabindex="0"
+        @keydown.enter.prevent="browse()"
+        @keydown.space.prevent="browse()"
         :class="{ 'is-dragover': dragOver, 'is-error': (error || localError) && !loading }"
         @dragover.prevent="dragOver = true"
         @dragleave.prevent="dragOver = false"

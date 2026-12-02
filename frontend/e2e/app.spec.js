@@ -57,7 +57,7 @@ test.describe('Mesh Split Application', () => {
 
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
     const modeLabels = page.locator('input[name="split-mode"]').locator('..')
-    await expect(modeLabels).toHaveCount(3)
+    await expect(modeLabels).toHaveCount(4)
     const labels = await modeLabels.all()
     for (let labelIndex = 0; labelIndex < labels.length; labelIndex += 1) {
       const label = labels[labelIndex]
@@ -71,7 +71,7 @@ test.describe('Mesh Split Application', () => {
         }
       })
       expect(metrics.whiteSpace).toBe('nowrap')
-      expect(metrics.cursor).toBe(labelIndex === 2 ? 'not-allowed' : 'pointer')
+      expect(metrics.cursor).toBe(await label.locator('input').isDisabled() ? 'not-allowed' : 'pointer')
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth)
     }
   })
@@ -180,7 +180,8 @@ test.describe('Mesh Split Application', () => {
 
     await page.getByRole('button', { name: 'Split' }).click()
 
-    await expect(page.locator('.parts-panel')).toContainText('25 total', { timeout: 15000 })
+    const bodies = page.locator('.parts-panel').getByRole('button', { name: /^P\d+-X\d+Y\d+Z\d+/ })
+    await expect(bodies).toHaveCount(25, { timeout: 30000 })
     await expect(page.getByText('P25-X4Y4Z0').first()).toBeVisible()
   })
 
@@ -242,7 +243,7 @@ test.describe('Mesh Split Application', () => {
 })
 
 test.describe('public presentation', () => {
-  test('explains the product before login and links to the protected app', async ({ page }) => {
+  test('offers unlimited downloads and links straight to the free editor', async ({ page }) => {
     await page.goto('/tools/mesh-splitter')
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Print larger than your build plate.')
@@ -252,31 +253,20 @@ test.describe('public presentation', () => {
     await expect(sample.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true')
     await assembled.click()
     await expect(assembled).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-assembled/)
+    await expect(page.getByRole('slider', { name: 'Part separation' })).toHaveValue('0')
     await split.click()
-    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-split/)
+    await expect(page.getByRole('slider', { name: 'Part separation' })).toHaveValue('100')
     await expect(page.locator('#pricing')).toBeVisible()
-    await expect(page.locator('#pricing')).toContainText('Export credits')
-    await expect(page.locator('#pricing')).toContainText('Starter Credit Pack')
-    await expect(page.locator('#pricing')).toContainText('Maker Credit Pack')
-    await expect(page.locator('#pricing .price-plan')).toHaveCount(3)
-    for (const [handle, credits, amount] of [['starter', 10, '329'], ['maker', 30, '879'], ['studio', 100, '2,490']]) {
-      const plan = page.locator(`#pricing a[href$="/products/mesh-splitter-${handle}-credit-pack"]`)
-      await expect(plan.locator('h3')).toHaveText(`${credits} credits`)
-      await expect(plan.locator('.plan-price > span')).toContainText(amount)
-    }
+    await expect(page.locator('#pricing h2')).toHaveText('Every cut and download is free.')
+    await expect(page.locator('.free-note')).toHaveText('Free to use · Unlimited exports')
+    await expect(page.locator('a[href*="credit-pack"], a[href*="customer_authentication"]')).toHaveCount(0)
     await page.getByRole('link', { name: 'Watch the demo' }).click()
     await expect(page).toHaveURL(/#demo$/)
     await expect(page.locator('#demo video[controls]')).toBeVisible()
     await expect(page.locator('#demo video')).toHaveAttribute('poster', /mesh-splitter-demo/)
     await expect(page.locator('.lnd-logo')).toHaveAttribute('href', 'https://shop.maliev.com/')
-    // A "Sign in" click from the landing page returns the customer into the app
-    // (/tools/mesh-splitter/app), not back to the marketing landing page.
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
-      'href',
-      'https://shop.maliev.com/customer_authentication/login?return_to=%2Ftools%2Fmesh-splitter%2Fapp',
-    )
-    await expect(page.getByRole('link', { name: 'Launch MeshSplitter' }).first()).toHaveAttribute('href', '/tools/mesh-splitter/app')
+    await expect(page.getByRole('link', { name: 'Launch MeshSplitter' }).first()).toHaveAttribute('href', '/tools/mesh-splitter/app?lang=en')
+
   })
 
   test('plays the walkthrough for the selected language and can seek to the exported package', async ({ page }) => {
@@ -302,17 +292,17 @@ test.describe('public presentation', () => {
 
   test('motion pauses across the page and workspace, and resumes on request', async ({ page }) => {
     await page.goto('/tools/mesh-splitter')
-    const film = page.locator('.sample-stage video')
-    await expect.poll(() => film.evaluate(el => el.currentTime)).toBeGreaterThan(0)
+    const model = page.locator('.sample-stage .sculpture-viewport')
+    await expect(model).toHaveAttribute('data-motion', 'running')
     await page.getByRole('button', { name: 'Pause animation' }).click()
-    await expect.poll(() => film.evaluate(el => el.paused)).toBe(true)
+    await expect(model).toHaveAttribute('data-motion', 'paused')
     const strip = page.locator('.motion-study').first()
     await strip.scrollIntoViewIfNeeded()
-    await expect(strip.locator('.slice-upper')).toHaveCSS('animation-play-state', 'paused')
+    await expect(strip.locator('.sculpture-viewport')).toHaveAttribute('data-motion', 'paused')
     await page.getByRole('link', { name: 'Launch MeshSplitter' }).first().click()
     await expect(page.locator('.empty-study')).toBeVisible()
     await page.getByRole('button', { name: 'Play animation' }).click()
-    await expect(page.locator('.empty-study .slice-upper')).toHaveCSS('animation-play-state', 'running')
+    await expect(page.locator('.empty-study .sculpture-viewport')).toHaveAttribute('data-motion', 'running')
     await uploadTestStl(page)
     await expect(page.locator('.empty-study')).toHaveCount(0)
   })
@@ -320,10 +310,10 @@ test.describe('public presentation', () => {
   test('reduced motion opens with a static split view and readable sections', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/tools/mesh-splitter')
-    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-split/)
+    await expect(page.getByRole('slider', { name: 'Part separation' })).toHaveValue('100')
     await expect(page.getByRole('button', { name: 'Split parts' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('heading', { name: 'Export credits' })).toBeVisible()
-    await expect(page.locator('.motion-study .slice-upper').first()).toHaveCSS('animation-play-state', 'paused')
+    await expect(page.getByRole('heading', { name: 'Every cut and download is free.' })).toBeVisible()
+    await expect(page.locator('.motion-study .sculpture-viewport').first()).toHaveAttribute('data-motion', 'paused')
   })
 
   test('renders Thai landing copy when requested', async ({ page }) => {
@@ -331,11 +321,11 @@ test.describe('public presentation', () => {
 
     await expect(page.getByText('พิมพ์โมเดลใหญ่กว่าฐานพิมพ์')).toBeVisible()
     await expect(page.locator('.landing-shell')).toHaveAttribute('lang', 'th')
-    await expect(page.locator('#pricing .price-plan').first()).toHaveAttribute('href', /\/th\/products\/mesh-splitter-starter-credit-pack$/)
     expect(await page.evaluate(() => localStorage.getItem('meshSplitterLocale'))).toBe('th')
     await expect(page.getByRole('link', { name: 'เปิด MeshSplitter' }).first()).toBeVisible()
-    await expect(page.locator('#pricing')).toContainText('เครดิตส่งออกไฟล์')
-    await expect(page.locator('#pricing .free-plan h3')).toHaveText('ส่งออกฟรี 3 ครั้ง')
+    await expect(page.locator('#pricing')).toContainText('แบ่งชิ้นงานและดาวน์โหลดฟรี')
+    await expect(page.locator('.free-note')).toHaveText('ใช้งานฟรี · ส่งออกไฟล์ได้ไม่จำกัด')
+    await expect(page.locator('#pricing a')).toHaveAttribute('href', '/th/tools/mesh-splitter/app?lang=th')
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
   })
 
@@ -350,7 +340,7 @@ test.describe('public presentation', () => {
     const headerBox = await page.locator('.lnd-header').boundingBox()
     expect(headerBox?.width).toBeLessThanOrEqual(390)
     await page.locator('#pricing').scrollIntoViewIfNeeded()
-    await expect(page.locator('#pricing')).toContainText('Starter Credit Pack')
+    await expect(page.locator('#pricing')).toContainText('Every cut and download is free.')
   })
 })
 

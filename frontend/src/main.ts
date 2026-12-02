@@ -8,6 +8,9 @@ import './style.css'
 // `vite:preloadError` for exactly this — reload once to pick up the fresh build.
 // The session guard prevents a reload loop if the import fails for a real reason.
 window.addEventListener('vite:preloadError', () => {
+  // Reloading an active editor discards the source mesh and its cuts. Let the
+  // operation report its failure and keep the in-memory workspace available.
+  if (document.querySelector('.app-shell[data-preserve-workspace]')) return
   if (sessionStorage.getItem('meshSplitterReloadedForChunk') === '1') return
   sessionStorage.setItem('meshSplitterReloadedForChunk', '1')
   window.location.reload()

@@ -11,48 +11,50 @@
       <BoxesIcon :size="22" :stroke-width="1.5" class="parts-empty__icon" />
       <p class="parts-empty__text">{{ labels.empty }}</p>
     </div>
-    <div v-else class="parts-scroll">
-      <div
+    <div v-else ref="list" class="parts-scroll">
+      <button
+        type="button"
         v-if="keyChunks.length > 0"
         class="pl-row cursor-pointer"
-        :class="{ 'ring-2': isKeySelected }"
+        :aria-pressed="isKeySelected"
         @click="selectKeys"
       >
         <span class="pl-thumb" :style="{ borderColor: '#ffd700' }">
           <span class="pl-thumb-dot" :style="{ backgroundColor: '#ffd700' }"></span>
         </span>
-        <div class="pl-info">
+        <span class="pl-info">
           <span class="pl-label">Key x{{ keyChunks.length }}</span>
           <span v-if="!compact" class="pl-meta">{{ keyMetaLine }}</span>
           <span v-if="!compact" class="pl-meta pl-vol">{{ keyVolumeLabel }}</span>
-        </div>
-        <span class="pl-idx">K</span>
-      </div>
+        </span>
+        <span class="pl-idx" aria-hidden="true">K</span>
+      </button>
 
-      <div
+      <button
+        type="button"
         v-for="chunk in nonKeyChunks"
         :key="chunk.index"
         class="pl-row cursor-pointer"
-        :class="{ 'ring-2': chunk.index === selectedChunkIndex }"
+        :aria-pressed="chunk.index === selectedChunkIndex"
         @click="$emit('select', chunk.index)"
       >
         <span class="pl-thumb" :style="{ borderColor: colorHex(chunk.color) }">
           <img v-if="chunk.thumbnail" :src="chunk.thumbnail" alt="" />
           <span v-else class="pl-thumb-dot" :style="{ backgroundColor: colorHex(chunk.color) }"></span>
         </span>
-        <div class="pl-info">
+        <span class="pl-info">
           <span class="pl-label">{{ chunk.label }}</span>
           <span v-if="!compact" class="pl-meta">{{ metaLine(chunk) }}</span>
           <span v-if="!compact" class="pl-meta pl-vol">{{ volumeLabel(chunk) }}</span>
-        </div>
-        <span class="pl-idx">{{ chunk.index + 1 }}</span>
-      </div>
+        </span>
+        <span class="pl-idx" aria-hidden="true">{{ chunk.index + 1 }}</span>
+      </button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Boxes as BoxesIcon } from '@lucide/vue'
 
 const props = defineProps({
@@ -69,6 +71,11 @@ const props = defineProps({
   },
 })
 const emit = defineEmits(['select'])
+const list = ref(null)
+
+watch(() => props.selectedChunkIndex, () => {
+  list.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}, { flush: 'post' })
 
 const nonKeyChunks = computed(() => props.chunks.filter(c => !c.isKey))
 const keyChunks = computed(() => props.chunks.filter(c => c.isKey))

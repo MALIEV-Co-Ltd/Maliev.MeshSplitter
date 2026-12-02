@@ -1,43 +1,19 @@
-export const FREE_GENERATIONS_PER_MONTH = 3
+import { FREE_EXPORT_POLICY } from '../../shared/pricing.mjs'
 
-export const CREDIT_PACKS = Object.freeze([
-  {
-    sku: 'MS-CREDITS-10',
-    handle: 'mesh-splitter-starter-credit-pack',
-    name: 'Starter Credit Pack',
-    credits: 10,
-    priceCents: 32900,
-    currency: 'THB',
-    bestFor: 'Trying real customer parts after the monthly free allowance.',
-  },
-  {
-    sku: 'MS-CREDITS-30',
-    handle: 'mesh-splitter-maker-credit-pack',
-    name: 'Maker Credit Pack',
-    credits: 30,
-    priceCents: 87900,
-    currency: 'THB',
-    bestFor: 'Regular makers splitting several large models per month.',
-  },
-  {
-    sku: 'MS-CREDITS-100',
-    handle: 'mesh-splitter-studio-credit-pack',
-    name: 'Studio Credit Pack',
-    credits: 100,
-    priceCents: 249000,
-    currency: 'THB',
-    bestFor: 'Print farms, studios, and service bureaus.',
-  },
+// These values interpret historical accounts and paid-order notifications.
+// The public export policy is independent of the legacy ledger.
+export const FREE_GENERATIONS_PER_MONTH = 3
+const legacyPacks = new Map([
+  ['MS-CREDITS-10', 10],
+  ['MS-CREDITS-30', 30],
+  ['MS-CREDITS-100', 100],
 ])
 
 export function getCreditPackBySku(sku) {
-  if (!sku) return null
-  return CREDIT_PACKS.find(pack => pack.sku === sku) || null
+  const credits = legacyPacks.get(sku)
+  return credits ? { sku, credits } : null
 }
 
 export function serializePricing() {
-  return {
-    freeGenerationsPerMonth: FREE_GENERATIONS_PER_MONTH,
-    creditPacks: CREDIT_PACKS,
-  }
+  return FREE_EXPORT_POLICY
 }

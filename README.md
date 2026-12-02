@@ -1,12 +1,10 @@
 # Maliev.MeshSplitter
 
-Commercial STL mesh splitting app for Shopify customers.
+Free browser-based mesh splitting for 3D printing. Anyone can split a model and download unlimited print packages without signing in.
 
 ## Use Mesh Splitter
 
-[Open the hosted Mesh Splitter](https://shop.maliev.com/tools/mesh-splitter)
-to upload an STL, review the split parts, and export files for your printer.
-The hosted app is the customer entry point; this repository is for source review.
+Upload an STL, 3MF or OBJ, or try a built-in sample. Your browser processes the mesh and prepares the printable files locally. [Open Mesh Splitter](https://shop.maliev.com/tools/mesh-splitter/app)
 
 ## License and repository use
 
@@ -17,33 +15,23 @@ MALIEV Co., Ltd. grants no permission to copy, modify, redistribute, host, sell,
 commercialize, or create derivative works from this code without prior written
 permission. See `LICENSE`.
 
-Customers get 3 free exports every month. Additional exports are sold as
-Shopify credit products and enforced by the credit ledger.
-
 ## Product shape
 
-- Vue/Vite storefront experience for STL upload, splitting preview, STL ZIP
-  export, and PDF assembly report export.
-- Mesh workflow for scaling, splitting, connector generation, manifold
-  validation, and export gating.
-- Node service for customer identity, credit balance, monthly free allowance,
-  Shopify paid-order webhooks, signed export authorization, and deployment
-  behind a Shopify app proxy.
-- Production credit ledger with a lightweight test fallback.
+- Vue/Vite workspace for mesh uploads, split previews, STL packages and PDF assembly guides.
+- Local mesh scaling, splitting, connector generation and manifold validation.
+- Node service for the Shopify app proxy and historical paid-order fulfillment. Existing paid-order records and credit balances are retained.
 
 ## Customer workflow
 
-1. Upload an STL in the storefront page.
+1. Open the workspace, follow or skip the guided tour, and load a sample or your own STL, OBJ or 3MF.
 2. Review watertight status, dimensions, and volume.
 3. Apply scale if needed.
-4. Define printer build volume and grid divisions.
-5. Split the model and review the generated parts.
-6. Add connector pegs/sockets when needed.
-7. Review labeled parts in the 3D canvas and part list.
-8. Spend one free or paid export credit to download the manifold-validated STL
-   ZIP and assembly PDF.
+4. Choose a build-volume grid, a detected feature or material boundary, or a cutting plane. Position the plane by drawing a line or picking a point on the surface, then fine-tune its angle and offset.
+5. Choose connectors for grid or boundary splits as needed. Apply the split and inspect the pieces in the 3D view or the parts list.
+6. To refine a piece, select it and apply another plane cut. Undo restores the state before the last plane cut.
+7. Download the ZIP with the printable STL parts and assembly PDF. Every download is free, including exports of changed designs.
 
-Exports are blocked when any generated part is not watertight/manifold.
+The export checks each part and attempts to repair invalid geometry. If some parts still fail, the ZIP identifies them in `UNEXPORTABLE-PARTS.txt` and includes the printable parts. If all parts fail, the workspace reports the issue.
 
 ## Validation
 
@@ -60,9 +48,7 @@ checks for mobile, tablet, desktop, 2K, and 4K layouts.
 
 ## Deployment
 
-Build the frontend first, then run the service with `FRONTEND_DIST_DIR` pointing
-at `frontend/dist`. Configure Shopify app proxy and paid-order webhook as
-described in `docs/SHOPIFY_APP_PROXY_SETUP.md`.
+Build the frontend first, then run the service with `FRONTEND_DIST_DIR` pointing at `frontend/dist`. The storefront proxy serves the public workspace. The signed paid-order webhook preserves fulfillment of historical purchases. [Shopify proxy setup](docs/SHOPIFY_APP_PROXY_SETUP.md)
 
 The included `Dockerfile` builds the frontend and runs the app as a single
 web service suitable for Render, Fly.io, Railway, or any container host with
@@ -70,23 +56,20 @@ Postgres.
 
 ## Local startup
 
-For local development and quick UI testing, use:
+Start the local development workspace from the repository root.
 
 ```powershell
 .\start.ps1
 ```
 
-`start.ps1` launches the frontend locally for development. It is intended for
-offline/local testing only and does not represent the production/container deployment.
+`start.ps1` launches the frontend for local development and offline UI testing.
 
 ## Production deployment
 
-Production builds and releases are handled by CI. `.github/workflows/ci.yml`
-builds the app and publishes container images to GitHub Container Registry:
+CI builds the app and publishes the following image tags to GitHub Container Registry.
 
 - `ghcr.io/maliev-co-ltd/maliev.meshsplitter:main`
 - `ghcr.io/maliev-co-ltd/maliev.meshsplitter:latest`
 - commit SHA tags
 
-Deploy those images from CI to your production host (Cloud Run, Render, Fly, Railway,
-etc.) using your existing environment secret/configuration flow.
+CI also deploys the tested source to Cloud Run and checks service health. [Production deployment](docs/SHOPIFY_DEPLOYMENT.md)
