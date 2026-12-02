@@ -1,205 +1,126 @@
 <template>
-  <main class="landing-shell">
+  <main class="landing-shell" :lang="locale" :class="{ 'landing-dark': isDark }">
     <header class="lnd-header">
-      <a class="lnd-logo" :href="homeUrl" aria-label="Go to MALIEV shop">
-        <img :src="logoSrc" alt="MALIEV" />
-      </a>
-      <nav class="lnd-nav">
-        <a href="#">{{ copy.nav.home }}</a>
-        <a href="#capabilities">{{ copy.nav.capabilities }}</a>
-        <a href="#how-it-works">{{ copy.nav.workflow }}</a>
-        <a href="#pricing">{{ copy.nav.pricing }}</a>
-      </nav>
-      <div class="lnd-header-right">
-        <div class="lnd-toggles">
-          <button class="lnd-icon-btn" type="button" :aria-label="copy.actions.toggleTheme" @click="emit('toggle-theme')">
-            <SunIcon v-if="isDark" :size="16" :stroke-width="1.75" />
-            <MoonIcon v-else :size="16" :stroke-width="1.75" />
+      <div class="frame masthead">
+        <a class="lnd-logo" :href="shopUrl" :aria-label="copy.shop"><img :src="logoSrc" alt="MALIEV" /></a>
+        <a class="product-name" href="#overview">MeshSplitter</a>
+        <nav class="site-nav" :aria-label="copy.navigation">
+          <a href="#how-it-works">{{ copy.workflow }}</a>
+          <a href="#capabilities">{{ copy.features }}</a>
+          <a href="#pricing">{{ copy.prices }}</a>
+        </nav>
+        <div class="utilities">
+          <button type="button" :aria-label="copy.theme" @click="emit('toggle-theme')">
+            <SunIcon v-if="isDark" :size="18" /><MoonIcon v-else :size="18" />
           </button>
-          <button class="lnd-icon-btn lnd-icon-btn--text" type="button" @click="emit('toggle-locale')">{{ localeLabel }}</button>
+          <button type="button" :lang="locale === 'th' ? 'en' : 'th'" @click="emit('toggle-locale')">{{ localeLabel }}</button>
+          <span v-if="hasAccountData" class="balance">{{ copy.balance(account.freeRemaining, account.paidCredits) }}</span>
+          <span v-else-if="creditsLoading" class="balance">{{ copy.loading }}</span>
+          <a v-else class="sign-in" :href="signInUrl">{{ copy.signIn }}</a>
         </div>
-        <span v-if="hasAccountData" class="lnd-credit-chip">
-          {{ account.freeRemaining }} {{ copy.credit.free }} &middot; {{ account.paidCredits }} {{ copy.credit.credits }}
-        </span>
-        <span v-else-if="creditsLoading" class="lnd-credit-chip lnd-credit-chip--loading">{{ copy.credit.loading }}</span>
-        <a v-else class="lnd-btn lnd-btn-outline" :href="signInUrl">{{ copy.actions.signIn }}</a>
-        <a class="lnd-btn lnd-btn-ink" :href="launchUrl">{{ copy.actions.launch }}</a>
       </div>
     </header>
 
-    <section class="landing-hero">
-      <div class="landing-copy">
-        <p class="landing-kicker">{{ copy.hero.kicker }}</p>
-        <h1>{{ copy.hero.title }}</h1>
-        <p class="landing-lede">{{ copy.hero.lede }}</p>
-        <div class="landing-actions">
-          <a class="landing-primary" :href="launchUrl">{{ copy.actions.launch }}</a>
-          <a class="landing-secondary" href="#pricing">{{ copy.actions.viewPricing }}</a>
-        </div>
-        <dl class="landing-proof">
-          <div>
-            <dt>3</dt>
-            <dd>{{ copy.proof.free }}</dd>
+    <section id="overview" class="studio">
+      <div class="frame studio-layout">
+        <div class="hero-copy">
+          <h1>{{ copy.headline }}</h1>
+          <p class="lede">{{ copy.lede }}</p>
+          <div class="hero-actions">
+            <a class="action primary" :href="launchUrl">{{ copy.launch }} <ArrowUpRight :size="19" /></a>
+            <a class="action watch" href="#demo"><Play :size="16" />{{ copy.watch }}</a>
           </div>
-          <div>
-            <dt>100%</dt>
-            <dd>{{ copy.proof.local }}</dd>
+          <p class="allowance">{{ copy.allowance(pricing.freeGenerationsPerMonth) }} <a href="#pricing">{{ copy.prices }}</a></p>
+        </div>
+        <figure class="sample">
+          <div class="sample-stage">
+            <img class="sample-image" :src="splitView ? splitImage : assembledImage" :alt="splitView ? copy.splitAlt : copy.assembledAlt"
+              width="1200" height="900" fetchpriority="high" />
           </div>
-          <div>
-            <dt>STL + PDF</dt>
-            <dd>{{ copy.proof.package }}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <div class="mesh-stage" aria-label="Mesh splitting workflow preview">
-        <div class="splitter-visual">
-          <img
-            :src="heroImageUrl"
-            alt="Low-poly rabbit STL split into labeled printable parts inside a 250 by 250 by 250 millimeter build volume with connector tabs"
-          />
-        </div>
-      </div>
-    </section>
-
-    <section class="landing-band video-band" aria-label="Promo video">
-      <div class="section-heading">
-        <p>{{ copy.video.kicker }}</p>
-        <h2>{{ copy.video.title }}</h2>
-      </div>
-      <div class="promo-video-frame">
-        <video
-          ref="promoVideo"
-          class="promo-video"
-          :src="promoVideoUrl"
-          loop
-          muted
-          playsinline
-          controls
-          preload="metadata"
-          aria-label="MeshSplitter promo video"
-        ></video>
-      </div>
-    </section>
-
-    <section id="pricing" class="pricing-section" aria-label="Pricing">
-      <div class="pricing-shell">
-        <div class="pricing-heading">
-          <p>{{ copy.nav.pricing }}</p>
-          <h2>{{ copy.pricing.title }}</h2>
-          <span>{{ copy.pricing.lede }}</span>
-        </div>
-        <div class="pricing-grid">
-          <article class="pricing-card free-plan">
-            <div class="pricing-card-top">
-              <p class="plan-eyebrow">{{ copy.pricing.freePlan }}</p>
-              <h3>{{ copy.pricing.freeExports }}</h3>
-              <p class="plan-price">
-                <span>{{ copy.credit.freeLabel }}</span>
-                <small>{{ copy.pricing.perMonth }}</small>
-              </p>
-              <p class="plan-summary">{{ copy.pricing.freeSummary }}</p>
-              <a class="plan-cta" :href="signInUrl">{{ copy.actions.signInStart }}</a>
+          <figcaption>
+            <span class="sample-name">{{ copy.sample }}</span>
+            <div class="view-switch" role="group" :aria-label="copy.view">
+              <button type="button" :aria-pressed="!splitView" @click="splitView = false">{{ copy.assembled }}</button>
+              <button type="button" :aria-pressed="splitView" @click="splitView = true">{{ copy.split }}</button>
             </div>
-            <div class="plan-features">
-              <p>{{ copy.pricing.includes }}</p>
-              <ul>
-                <li v-for="feature in copy.pricing.freeFeatures" :key="feature">{{ feature }}</li>
-              </ul>
-            </div>
-          </article>
-
-          <a
-            v-for="pack in pricing.creditPacks"
-            :key="pack.sku"
-            class="pricing-card price-plan"
-            :class="{ featured: isFeaturedPack(pack) }"
-            :href="productUrl(pack)"
-          >
-            <div class="pricing-card-top">
-              <div class="plan-title-row">
-                <p class="plan-eyebrow">{{ pack.name }}</p>
-                <span v-if="isFeaturedPack(pack)" class="popular-badge">{{ copy.pricing.bestValue }}</span>
-              </div>
-              <h3>{{ pack.credits }} {{ copy.credit.credits }}</h3>
-              <p class="plan-price">
-                <span>{{ formatPrice(pack.priceCents, pack.currency) }}</span>
-                <small>{{ pricePerCredit(pack) }} / {{ copy.pricing.exportUnit }}</small>
-              </p>
-              <p class="plan-summary">{{ pack.bestFor }}</p>
-              <span class="plan-cta">{{ copy.actions.buyCredits }}</span>
-            </div>
-            <div class="plan-features">
-              <p>{{ copy.pricing.includes }}</p>
-              <ul>
-                <li>{{ pack.credits }} {{ copy.pricing.paidExports }}</li>
-                <li v-for="feature in copy.pricing.paidFeatures" :key="feature">{{ feature }}</li>
-              </ul>
-            </div>
-          </a>
-        </div>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
-    <section id="how-it-works" class="landing-band workflow-band" aria-label="Workflow">
-      <div class="section-heading">
-        <p>{{ copy.nav.workflow }}</p>
-        <h2>{{ copy.workflowTitle }}</h2>
-      </div>
-      <div class="workflow-grid">
-        <article v-for="step in workflow" :key="step.title">
-          <span>{{ step.number }}</span>
-          <h3>{{ step.title }}</h3>
-          <p>{{ step.copy }}</p>
-        </article>
-      </div>
-    </section>
-
-    <section id="capabilities" class="landing-band capability-band" aria-label="Capabilities">
-      <div class="capability-copy">
-        <p class="landing-kicker">{{ copy.capabilityKicker }}</p>
-        <h2>{{ copy.capabilityTitle }}</h2>
-        <p>{{ copy.capabilityCopy }}</p>
-      </div>
-      <div class="capability-list">
-        <div v-for="item in capabilities" :key="item.title">
-          <strong>{{ item.title }}</strong>
-          <span>{{ item.copy }}</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="landing-cta">
+    <section id="how-it-works" class="frame chapter workflow">
       <div>
-        <p class="landing-kicker">{{ copy.cta.kicker }}</p>
-        <h2>{{ copy.cta.title }}</h2>
+        <h2>{{ copy.workflowTitle }}</h2>
+        <ol class="steps">
+          <li v-for="(step, i) in copy.steps" :key="i">
+            <h3>{{ step[0] }}</h3>
+            <p>{{ step[1] }}</p>
+          </li>
+        </ol>
       </div>
-      <a class="landing-primary" :href="launchUrl">{{ copy.actions.launch }}</a>
+      <figure id="demo" class="demo">
+        <video :src="promoVideoUrl" :poster="demoPosterUrl" muted playsinline controls preload="none" :aria-label="copy.demo"></video>
+        <figcaption>{{ copy.demo }} <span>0:43</span></figcaption>
+      </figure>
     </section>
+
+    <section id="capabilities" class="inspection">
+      <div class="frame chapter inspect-layout">
+        <figure class="workspace">
+          <img :src="workspaceImage" loading="lazy" width="1440" height="1050" :alt="copy.workspaceAlt" />
+        </figure>
+        <div>
+          <h2>{{ copy.inspectTitle }}</h2>
+          <p>{{ copy.inspectBody }}</p>
+          <ul class="feature-list">
+            <li v-for="feature in copy.checks" :key="feature"><Check :size="18" />{{ feature }}</li>
+          </ul>
+          <a class="inline-link" :href="launchUrl">{{ copy.launch }} <ArrowUpRight :size="16" /></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="frame chapter pricing" :aria-label="copy.prices">
+      <div class="pricing-intro">
+        <h2>{{ copy.pricingTitle }}</h2>
+        <p>{{ copy.pricingBody }}</p>
+      </div>
+      <div class="plans">
+        <article class="free-plan">
+          <div>
+            <p>{{ copy.monthly }}</p>
+            <h3>{{ copy.freeExports(pricing.freeGenerationsPerMonth) }}</h3>
+            <span>{{ copy.freeBody }}</span>
+          </div>
+          <a class="plan-cta action" :href="hasAccountData ? launchUrl : signInUrl">{{ hasAccountData ? copy.launch : copy.start }} <ArrowUpRight :size="17" /></a>
+        </article>
+        <a v-for="pack in pricing.creditPacks" :key="pack.sku" class="price-plan" :href="productUrl(pack)">
+          <div><p class="pack-name">{{ pack.name }}</p><h3>{{ pack.credits }} {{ copy.credits }}</h3></div>
+          <div class="plan-price"><span>{{ formatPrice(pack.priceCents, pack.currency) }}</span><small>{{ pricePerCredit(pack) }} / {{ copy.exportUnit }}</small></div>
+          <span class="buy">{{ copy.buy }} <ArrowUpRight :size="17" /></span>
+        </a>
+      </div>
+    </section>
+    <footer class="frame footer">
+      <a :href="shopUrl">{{ copy.shop }}</a>
+      <a href="#overview">{{ copy.top }} ↑</a>
+    </footer>
   </main>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { Sun as SunIcon, Moon as MoonIcon } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { Sun as SunIcon, Moon as MoonIcon, ArrowUpRight, Play, Check } from '@lucide/vue'
 import logoBlack from '../assets/logos/maliev-wordmark-black.svg'
 import logoWhite from '../assets/logos/maliev-wordmark-white.svg'
-import heroImageUrl from '../assets/mesh-splitter-hero.webp'
+import splitImage from '../assets/trefoil-split.webp'
+import assembledImage from '../assets/trefoil-assembled.webp'
+import workspaceImage from '../assets/mesh-splitter-workspace.webp'
+const splitView = ref(true)
+import demoPosterUrl from '../assets/mesh-splitter-demo.webp'
 
 // Square promo video, hosted on Shopify's CDN (too large to bundle in the app).
 const promoVideoUrl = 'https://cdn.shopify.com/videos/c/o/v/98eb9a0da3d54a8cae7010bcf57fdb9e.mp4'
-const promoVideo = ref(null)
-
-// Muted autoplay is only allowed when the element is muted *before* play; Vue's
-// static `muted` attribute doesn't reliably set the property, so force it here.
-// Controls remain so the visitor can pause, scrub, or unmute.
-onMounted(() => {
-  const el = promoVideo.value
-  if (!el) return
-  el.muted = true
-  el.play?.().catch(() => {})
-})
-
 const props = defineProps({
   pricing: { type: Object, required: true },
   account: { type: Object, required: true },
@@ -215,112 +136,70 @@ const props = defineProps({
 const emit = defineEmits(['toggle-locale', 'toggle-theme'])
 
 // The dark wordmark vanishes on the dark-mode header, so swap to the white one.
+const shopUrl = computed(() => props.locale === 'th' ? new URL('/th', props.homeUrl).href : props.homeUrl)
 const logoSrc = computed(() => (props.isDark ? logoWhite : logoBlack))
 
 const translations = {
   en: {
-    nav: { home: 'Home', capabilities: 'Capabilities', workflow: 'How it works', pricing: 'Pricing' },
-    actions: { signIn: 'Sign in', signInStart: 'Sign in to start', launch: 'Launch MeshSplitter', viewPricing: 'View pricing', buyCredits: 'Buy credits', toggleTheme: 'Toggle light / dark theme' },
-    credit: { free: 'free', credits: 'credits', loading: 'Credits loading', freeLabel: 'Free' },
-    hero: {
-      kicker: 'MALIEV MeshSplitter',
-      title: 'Split oversized STL files into print-ready, labeled parts.',
-      lede: 'Prepare large models for smaller printers. Upload, scale, define build volume, add connectors, review the split, and export a ZIP of labeled STLs with a PDF assembly guide.',
-    },
-    proof: { free: 'free exports monthly', local: 'credit-gated export', package: 'export package' },
-    video: {
-      kicker: 'See it in action',
-      title: 'Watch one oversized model become a printable, labeled assembly.',
-    },
-    pricing: {
-      title: 'Start free, then buy export credits only when needed.',
-      lede: 'Test the workflow with monthly free exports. Pay only when you download more STL + PDF ZIP packages.',
-      freePlan: 'Free monthly plan',
-      freeExports: '3 exports',
-      perMonth: 'per month',
-      freeSummary: 'Included for every signed-in customer to test real models first.',
-      includes: 'Includes',
-      bestValue: 'Best value',
-      exportUnit: 'export',
-      paidExports: 'paid exports after free allowance',
-      freeFeatures: ['Upload and inspect STL files', 'Scale and define printer build volume', 'Split, label, review, and export packages', 'Resets every calendar month'],
-      paidFeatures: ['Credits stay in your customer account', 'One ZIP with labeled STLs and PDF guide', 'Receipt-marked production package'],
-    },
-    workflowTitle: 'From one large mesh to a printable assembly packet.',
-    capabilityKicker: 'Built for fabrication decisions',
-    capabilityTitle: 'Know what will happen before you spend a generation.',
-    capabilityCopy: 'MeshSplitter gives makers a clear review flow before export: scale, fit, split, label, add connectors, and verify the production package.',
-    cta: { kicker: 'Ready to test a real model?', title: 'Sign in, use the free monthly exports, and verify the output.' },
-    workflow: [
-      { number: '01', title: 'Upload and inspect', copy: 'Load STL geometry, read bounds, faces, vertices, and watertight status before splitting.' },
-      { number: '02', title: 'Fit the printer', copy: 'Apply scale and build-volume presets for common printers or enter the exact usable chamber.' },
-      { number: '03', title: 'Split with connectors', copy: 'Create labeled parts and optional alignment connectors so the assembly stays understandable.' },
-      { number: '04', title: 'Export the packet', copy: 'Download labeled STL parts in a ZIP and a PDF assembly instruction sheet for the job.' },
+    shop: 'MALIEV shop', navigation: 'MeshSplitter navigation', workflow: 'How it works', features: 'Inside the app',
+    prices: 'Pricing', theme: 'Switch light or dark theme', signIn: 'Sign in', launch: 'Launch MeshSplitter',
+    loading: 'Loading credits', balance: (free, paid) => `${free} free · ${paid} credits`,
+    headline: 'Print larger than your build plate.',
+    lede: 'Split an oversized STL to fit your printer. Download the labeled parts and a PDF guide to put them back together.',
+    watch: 'Watch the demo', allowance: n => `${n} free exports each month when you sign in.`,
+    sample: 'Trefoil knot', view: 'Model view', assembled: 'Assembled', split: 'Split parts',
+    splitAlt: 'Four copper-colored pieces of a trefoil knot, separated to show their cut faces.',
+    assembledAlt: 'The same four pieces joined into a continuous trefoil knot.',
+    workflowTitle: 'From one STL to a set of parts',
+    steps: [
+      ['Set the print volume', 'Load your STL, set the scale, and choose a printer preset or enter your usable print dimensions.'],
+      ['Choose the split', 'Preview the sections in 3D. Add alignment connectors where the printed pieces will meet.'],
+      ['Export and assemble', 'Download one ZIP with the labeled STL files and a PDF assembly guide.'],
     ],
-    capabilities: [
-      { title: 'Production package control', copy: 'Downloads are tied to a signed-in customer account and export receipt.' },
-      { title: 'Manifold-minded output', copy: 'The workflow validates watertight meshes and blocks broken exports.' },
-      { title: '3D review canvas', copy: 'Inspect split parts and labels before downloading production files.' },
-      { title: 'Credit controlled', copy: 'Free monthly allowance first, then paid credits through Shopify checkout.' },
-    ],
+    demo: 'MeshSplitter walkthrough',
+    inspectTitle: 'Check the fit before you export',
+    inspectBody: 'Rotate the model and inspect individual parts in the workspace. Mesh processing runs in your browser.',
+    checks: ['Review model dimensions and part labels', 'Inspect mesh integrity before export', 'Check the position of alignment connectors'],
+    workspaceAlt: 'MeshSplitter workspace showing a cube divided into red and blue parts, with part controls and printer dimensions.',
+    pricingTitle: 'Export credits', pricingBody: 'Your monthly allowance is used first. One additional credit covers one ZIP download with the STL parts and assembly guide.',
+    monthly: 'Monthly allowance', freeExports: n => `${n} free exports`, freeBody: 'Included with a signed-in customer account.',
+    start: 'Sign in to start', credits: 'credits', exportUnit: 'export', buy: 'Buy credits', top: 'Back to top',
   },
   th: {
-    nav: { home: 'หน้าแรก', capabilities: 'ความสามารถ', workflow: 'วิธีใช้งาน', pricing: 'ราคา' },
-    actions: { signIn: 'เข้าสู่ระบบ', signInStart: 'เข้าสู่ระบบเพื่อเริ่ม', launch: 'เปิด MeshSplitter', viewPricing: 'ดูราคา', buyCredits: 'ซื้อเครดิต', toggleTheme: 'สลับธีมสว่าง / มืด' },
-    credit: { free: 'ฟรี', credits: 'เครดิต', loading: 'กำลังโหลดเครดิต', freeLabel: 'ฟรี' },
-    hero: {
-      kicker: 'MALIEV MeshSplitter',
-      title: 'แยกไฟล์ STL ขนาดใหญ่เป็นชิ้นงานพร้อมพิมพ์และมีป้ายกำกับ',
-      lede: 'เตรียมโมเดลขนาดใหญ่ให้พิมพ์กับเครื่องพิมพ์ขนาดเล็กได้ อัปโหลด ปรับสเกล กำหนดพื้นที่พิมพ์ เพิ่มตัวต่อ ตรวจสอบชิ้นงาน และส่งออก ZIP ที่มี STL พร้อม PDF คู่มือประกอบ',
-    },
-    proof: { free: 'ส่งออกฟรีทุกเดือน', local: 'ส่งออกผ่านเครดิต', package: 'แพ็กเกจ STL + PDF' },
-    video: {
-      kicker: 'ดูการทำงานจริง',
-      title: 'ดูโมเดลขนาดใหญ่หนึ่งชิ้นกลายเป็นชุดประกอบที่พร้อมพิมพ์และมีป้ายกำกับ',
-    },
-    pricing: {
-      title: 'เริ่มใช้ฟรี แล้วซื้อเครดิตเมื่อจำเป็นต้องส่งออกเพิ่ม',
-      lede: 'ทดลองขั้นตอนการทำงานด้วยสิทธิ์ส่งออกฟรีรายเดือน จ่ายเงินเฉพาะเมื่อดาวน์โหลดแพ็กเกจ STL + PDF เพิ่ม',
-      freePlan: 'แผนใช้ฟรีรายเดือน',
-      freeExports: 'ส่งออก 3 ครั้ง',
-      perMonth: 'ต่อเดือน',
-      freeSummary: 'มีให้ลูกค้าที่เข้าสู่ระบบทุกคน เพื่อทดลองกับโมเดลจริงก่อนจ่ายเงิน',
-      includes: 'รวม',
-      bestValue: 'คุ้มที่สุด',
-      exportUnit: 'การส่งออก',
-      paidExports: 'การส่งออกแบบชำระเงินหลังใช้สิทธิ์ฟรี',
-      freeFeatures: ['อัปโหลดและตรวจสอบไฟล์ STL', 'ปรับสเกลและกำหนดพื้นที่พิมพ์', 'แยกชิ้นงาน ใส่ป้าย ตรวจสอบ และส่งออก', 'รีเซ็ตใหม่ทุกเดือน'],
-      paidFeatures: ['เครดิตอยู่ในบัญชีลูกค้า', 'ZIP เดียวพร้อม STL ที่ติดป้ายและคู่มือ PDF', 'แพ็กเกจผลิตจริงพร้อมรหัสอ้างอิง'],
-    },
-    workflowTitle: 'จากเมชขนาดใหญ่หนึ่งไฟล์ สู่แพ็กเกจประกอบที่พร้อมพิมพ์',
-    capabilityKicker: 'ออกแบบเพื่อการตัดสินใจงานผลิต',
-    capabilityTitle: 'รู้ผลลัพธ์ก่อนใช้เครดิตส่งออก',
-    capabilityCopy: 'MeshSplitter ช่วยให้ตรวจสอบงานก่อนส่งออกได้ชัดเจน ตั้งแต่ปรับสเกล กำหนดพื้นที่พิมพ์ แยกชิ้น ใส่ป้าย เพิ่มตัวต่อ และตรวจสอบแพ็กเกจผลิตจริง',
-    cta: { kicker: 'พร้อมทดลองกับโมเดลจริงแล้วหรือยัง?', title: 'เข้าสู่ระบบ ใช้สิทธิ์ส่งออกฟรีรายเดือน และตรวจสอบผลลัพธ์ได้ทันที' },
-    workflow: [
-      { number: '01', title: 'อัปโหลดและตรวจสอบ', copy: 'โหลด STL อ่านขนาด จำนวนหน้า จุดยอด และสถานะ watertight ก่อนแยกชิ้นงาน' },
-      { number: '02', title: 'ปรับให้พอดีเครื่องพิมพ์', copy: 'ใช้พรีเซ็ตพื้นที่พิมพ์ของเครื่องยอดนิยม หรือใส่ขนาดพื้นที่ใช้งานจริงเอง' },
-      { number: '03', title: 'แยกชิ้นพร้อมตัวต่อ', copy: 'สร้างชิ้นงานมีป้ายกำกับและตัวต่อช่วยจัดแนว เพื่อให้ประกอบง่าย' },
-      { number: '04', title: 'ส่งออกแพ็กเกจ', copy: 'ดาวน์โหลด STL ที่ติดป้ายใน ZIP พร้อม PDF คู่มือประกอบสำหรับงานนั้น' },
+    shop: 'ร้าน MALIEV', navigation: 'เมนู MeshSplitter', workflow: 'วิธีใช้', features: 'ดูตัวอย่างในแอป',
+    prices: 'ราคา', theme: 'สลับธีมสว่างหรือมืด', signIn: 'เข้าสู่ระบบ', launch: 'เปิด MeshSplitter',
+    loading: 'กำลังโหลดเครดิต', balance: (free, paid) => `สิทธิ์ฟรี ${free} ครั้ง · ${paid} เครดิต`,
+    headline: 'พิมพ์โมเดลใหญ่กว่าฐานพิมพ์',
+    lede: 'แบ่งไฟล์ STL ให้แต่ละชิ้นพอดีกับเครื่องพิมพ์ของคุณ ดาวน์โหลดไฟล์ชิ้นส่วนพร้อมหมายเลขและคู่มือ PDF สำหรับประกอบกลับเป็นโมเดลเดียว',
+    watch: 'ดูวิดีโอสาธิต', allowance: n => `เข้าสู่ระบบเพื่อส่งออกไฟล์ฟรีเดือนละ ${n} ครั้ง`,
+    sample: 'โมเดลปมสามแฉก', view: 'มุมมองโมเดล', assembled: 'ประกอบแล้ว', split: 'แยกชิ้น',
+    splitAlt: 'โมเดลปมสามแฉกสีทองแดงแยกเป็นสี่ชิ้นให้เห็นหน้าตัด',
+    assembledAlt: 'ชิ้นส่วนทั้งสี่ประกอบกลับเป็นปมสามแฉก',
+    workflowTitle: 'จากไฟล์ STL สู่ชิ้นส่วนพร้อมพิมพ์',
+    steps: [
+      ['กำหนดพื้นที่พิมพ์', 'เปิดไฟล์ STL ปรับขนาดโมเดล แล้วเลือกเครื่องพิมพ์จากรายการ หรือระบุขนาดพื้นที่พิมพ์เอง'],
+      ['เลือกแนวแบ่งชิ้นงาน', 'ดูชิ้นส่วนในมุมมอง 3 มิติ และเพิ่มตัวต่อช่วยจัดแนวตรงรอยประกบ'],
+      ['ส่งออกไฟล์และประกอบ', 'ดาวน์โหลดไฟล์ ZIP ที่รวมไฟล์ STL ของแต่ละชิ้นพร้อมหมายเลข และคู่มือประกอบแบบ PDF'],
     ],
-    capabilities: [
-      { title: 'ควบคุมแพ็กเกจผลิตจริง', copy: 'การดาวน์โหลดผูกกับบัญชีลูกค้าและรหัสอ้างอิงการส่งออก' },
-      { title: 'คำนึงถึงเมช manifold', copy: 'ระบบตรวจสอบเมช watertight และป้องกันการส่งออกไฟล์ที่เสีย' },
-      { title: 'ตรวจสอบด้วย 3D canvas', copy: 'ดูชิ้นงานที่แยกและป้ายกำกับก่อนดาวน์โหลดไฟล์ผลิตจริง' },
-      { title: 'ควบคุมด้วยเครดิต', copy: 'เริ่มจากสิทธิ์ฟรีรายเดือน แล้วซื้อเครดิตผ่าน Shopify checkout' },
-    ],
+    demo: 'วิดีโอสาธิตการใช้ MeshSplitter',
+    inspectTitle: 'ตรวจชิ้นส่วนก่อนส่งออก',
+    inspectBody: 'หมุนโมเดลและตรวจชิ้นส่วนทีละชิ้นในแอป ระบบประมวลผลโมเดลในเบราว์เซอร์ของคุณ',
+    checks: ['ดูขนาดโมเดลและหมายเลขชิ้นส่วน', 'ตรวจความสมบูรณ์ของผิวโมเดลก่อนส่งออก', 'ตรวจตำแหน่งตัวต่อที่รอยประกบ'],
+    workspaceAlt: 'หน้าจอ MeshSplitter แสดงลูกบาศก์ที่แบ่งเป็นชิ้นสีแดงและสีน้ำเงิน พร้อมรายการชิ้นส่วนและขนาดพื้นที่พิมพ์',
+    pricingTitle: 'เครดิตส่งออกไฟล์', pricingBody: 'ระบบใช้สิทธิ์ฟรีประจำเดือนก่อน เมื่อใช้ครบแล้ว การดาวน์โหลดไฟล์ ZIP ที่รวมไฟล์ STL และคู่มือประกอบจะใช้ครั้งละ 1 เครดิต',
+    monthly: 'สิทธิ์ประจำเดือน', freeExports: n => `ส่งออกฟรี ${n} ครั้ง`, freeBody: 'สำหรับลูกค้าที่เข้าสู่ระบบ',
+    start: 'เข้าสู่ระบบเพื่อเริ่มใช้', credits: 'เครดิต', exportUnit: 'ครั้ง', buy: 'ซื้อเครดิต', top: 'กลับขึ้นด้านบน',
   },
 }
 
 const copy = computed(() => translations[props.locale] || translations.en)
-const workflow = computed(() => copy.value.workflow)
-const capabilities = computed(() => copy.value.capabilities)
 const localeLabel = computed(() => (props.locale === 'th' ? 'English' : 'ไทย'))
 
 function productUrl(pack) {
   if (!pack?.handle) return '#pricing'
-  if (!props.storeDomain) return `/products/${pack.handle}`
-  return `https://${props.storeDomain}/products/${pack.handle}`
+  const prefix = props.locale === 'th' ? '/th' : ''
+  const path = `${prefix}/products/${pack.handle}`
+  return props.storeDomain ? `https://${props.storeDomain}${path}` : path
 }
 
 function formatPrice(priceCents, currency) {
@@ -334,11 +213,10 @@ function formatPrice(priceCents, currency) {
 }
 
 function pricePerCredit(pack) {
-  if (!pack?.credits || !pack?.priceCents) return 'Priced per export'
+  if (!pack?.credits || !pack?.priceCents) return '—'
   return formatPrice(Math.round(pack.priceCents / pack.credits), pack.currency)
 }
 
-function isFeaturedPack(pack) {
-  return pack?.sku === 'MS-CREDITS-30'
-}
 </script>
+
+<style scoped src="./public-landing.css"></style>

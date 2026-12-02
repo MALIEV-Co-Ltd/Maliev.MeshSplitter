@@ -245,19 +245,30 @@ test.describe('public presentation', () => {
   test('explains the product before login and links to the protected app', async ({ page }) => {
     await page.goto('/tools/mesh-splitter')
 
-    await expect(page.getByText('Split oversized STL files into print-ready, labeled parts.')).toBeVisible()
-    await expect(page.getByText('free exports monthly')).toBeVisible()
-    await expect(page.locator('.splitter-visual img')).toBeVisible()
-    await expect(page.locator('.splitter-visual img')).toHaveAttribute('src', /mesh-splitter-hero/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Print larger than your build plate.')
+    const sample = page.getByRole('group', { name: 'Model view' })
+    const assembled = sample.getByRole('button', { name: 'Assembled' })
+    const split = sample.getByRole('button', { name: 'Split parts' })
+    await expect(split).toHaveAttribute('aria-pressed', 'true')
+    await assembled.click()
+    await expect(assembled).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-assembled/)
+    await split.click()
+    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-split/)
     await expect(page.locator('#pricing')).toBeVisible()
-    await expect(page.locator('#pricing')).toContainText('Start free, then buy export credits only when needed.')
+    await expect(page.locator('#pricing')).toContainText('Export credits')
     await expect(page.locator('#pricing')).toContainText('Starter Credit Pack')
     await expect(page.locator('#pricing')).toContainText('Maker Credit Pack')
-    await expect(page.locator('#pricing')).toContainText('Best value')
-    await expect(page.locator('#pricing').evaluate((pricing) => {
-      const workflow = document.querySelector('#how-it-works')
-      return Boolean(workflow && pricing.compareDocumentPosition(workflow) & Node.DOCUMENT_POSITION_FOLLOWING)
-    })).resolves.toBe(true)
+    await expect(page.locator('#pricing .price-plan')).toHaveCount(3)
+    for (const [handle, credits, amount] of [['starter', 10, '329'], ['maker', 30, '879'], ['studio', 100, '2,490']]) {
+      const plan = page.locator(`#pricing a[href$="/products/mesh-splitter-${handle}-credit-pack"]`)
+      await expect(plan.locator('h3')).toHaveText(`${credits} credits`)
+      await expect(plan.locator('.plan-price > span')).toContainText(amount)
+    }
+    await page.getByRole('link', { name: 'Watch the demo' }).click()
+    await expect(page).toHaveURL(/#demo$/)
+    await expect(page.locator('#demo video[controls]')).toBeVisible()
+    await expect(page.locator('#demo video')).toHaveAttribute('poster', /mesh-splitter-demo/)
     await expect(page.locator('.lnd-logo')).toHaveAttribute('href', 'https://shop.maliev.com/')
     // A "Sign in" click from the landing page returns the customer into the app
     // (/tools/mesh-splitter/app), not back to the marketing landing page.
@@ -271,10 +282,13 @@ test.describe('public presentation', () => {
   test('renders Thai landing copy when requested', async ({ page }) => {
     await page.goto('/tools/mesh-splitter?lang=th')
 
-    await expect(page.getByText('แยกไฟล์ STL ขนาดใหญ่เป็นชิ้นงานพร้อมพิมพ์และมีป้ายกำกับ')).toBeVisible()
+    await expect(page.getByText('พิมพ์โมเดลใหญ่กว่าฐานพิมพ์')).toBeVisible()
+    await expect(page.locator('.landing-shell')).toHaveAttribute('lang', 'th')
+    await expect(page.locator('#pricing .price-plan').first()).toHaveAttribute('href', /\/th\/products\/mesh-splitter-starter-credit-pack$/)
+    expect(await page.evaluate(() => localStorage.getItem('meshSplitterLocale'))).toBe('th')
     await expect(page.getByRole('link', { name: 'เปิด MeshSplitter' }).first()).toBeVisible()
-    await expect(page.locator('#pricing')).toContainText('เริ่มใช้ฟรี แล้วซื้อเครดิตเมื่อจำเป็นต้องส่งออกเพิ่ม')
-    await expect(page.locator('#pricing')).toContainText('คุ้มที่สุด')
+    await expect(page.locator('#pricing')).toContainText('เครดิตส่งออกไฟล์')
+    await expect(page.locator('#pricing .free-plan h3')).toHaveText('ส่งออกฟรี 3 ครั้ง')
     await expect(page.getByRole('button', { name: 'English', exact: true })).toBeVisible()
   })
 
@@ -282,7 +296,7 @@ test.describe('public presentation', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/tools/mesh-splitter')
 
-    await expect(page.getByText('Split oversized STL files into print-ready, labeled parts.')).toBeVisible()
+    await expect(page.getByText('Print larger than your build plate.')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Launch MeshSplitter' }).first()).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
