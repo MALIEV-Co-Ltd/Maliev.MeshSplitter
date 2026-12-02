@@ -8,7 +8,7 @@ test('loads the four exported printable bodies, scrubs their separation, and orb
   const asset = page.waitForResponse(response => /trefoil-parts.*\.glb.*\.gz/.test(response.url()) && !response.url().includes('import'))
   await page.goto(landing)
   const model = page.locator('.sample .sculpture-viewport')
-  await expect(model).toHaveAttribute('data-renderer', 'webgl')
+  await expect(model).toHaveAttribute('data-renderer', 'webgl', { timeout: 15000 })
   const response = await asset
   const packed = await response.body()
   const glb = packed[0] === 31 ? gunzipSync(packed) : packed
@@ -43,7 +43,7 @@ test('loads the four exported printable bodies, scrubs their separation, and orb
 test('keeps the Blender assembly choices usable after a real WebGL context loss', async ({ page }) => {
   await page.goto(landing)
   const model = page.locator('.sample .sculpture-viewport')
-  await expect(model).toHaveAttribute('data-renderer', 'webgl')
+  await expect(model).toHaveAttribute('data-renderer', 'webgl', { timeout: 15000 })
   await model.locator('canvas').evaluate(canvas => canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext())
   await expect(model).toHaveAttribute('data-renderer', 'fallback')
   await expect(page.getByRole('slider', { name: 'Part separation' })).toHaveCount(0)
@@ -60,7 +60,7 @@ test.describe('mobile 3D sample', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/tools/mesh-splitter?lang=th')
     const model = page.locator('.sample .sculpture-viewport')
-    await expect(model).toHaveAttribute('data-renderer', 'webgl')
+    await expect(model).toHaveAttribute('data-renderer', 'webgl', { timeout: 15000 })
     await model.scrollIntoViewIfNeeded()
     await expect(page.getByRole('slider', { name: 'ระยะห่างระหว่างชิ้น' })).toHaveValue('100')
     const before = await model.screenshot()

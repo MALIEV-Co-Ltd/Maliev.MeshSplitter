@@ -3,7 +3,7 @@
     :data-renderer="status" :data-motion="animating ? 'running' : 'paused'"
     :tabindex="interactive && status === 'webgl' ? 0 : undefined" :role="interactive ? 'group' : undefined"
     :aria-label="interactive ? label : undefined" @keydown="onKey" @pointerdown="onDown"
-    @pointermove="onMove" @pointerup="onEnd" @pointercancel="onEnd" @lostpointercapture="onEnd">
+    @pointermove="onMove" @touchmove="consumeOrbitSwipe" @pointerup="onEnd" @pointercancel="onEnd" @lostpointercapture="onEnd">
     <canvas ref="canvas" :hidden="status !== 'webgl'" aria-hidden="true" @webglcontextlost="onLost" @webglcontextrestored="onRestore"></canvas>
     <img v-if="status !== 'webgl'" class="sample-image" :src="still" alt="" width="960" height="768"
       :loading="interactive ? 'eager' : 'lazy'" :fetchpriority="interactive ? 'high' : 'auto'" />
@@ -114,7 +114,7 @@ function onRestore() {
 }
 function onDown(event) {
   if (!props.interactive || status.value !== 'webgl' || !event.isPrimary || event.button !== 0) return
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY }
   surface.value.setPointerCapture(event.pointerId)
   surface.value.focus({ preventScroll: true })
 }
@@ -125,6 +125,13 @@ function onMove(event) {
   drag.x = event.clientX
   drag.y = event.clientY
   repaint()
+}
+function consumeOrbitSwipe(event) {
+  if (!drag || !event.cancelable || event.touches.length !== 1) return
+  const touch = event.touches[0]
+  // Consume horizontal rotation so the next tap can act immediately. Vertical
+  // movement remains a native page scroll via touch-action: pan-y.
+  if (Math.abs(touch.clientX - drag.startX) > Math.abs(touch.clientY - drag.startY)) event.preventDefault()
 }
 function onEnd(event) {
   if (drag?.id === event.pointerId) drag = null

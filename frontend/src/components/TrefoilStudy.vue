@@ -1,7 +1,7 @@
 <template>
   <figure class="sample">
     <div class="sample-stage">
-      <SculptureViewport ref="viewer" interactive :label="words.orbitLabel" :running="running" :loop="chosen === 'loop'"
+      <SculptureViewport ref="viewer" interactive :label="renderer === 'webgl' ? words.orbitLabel : (separation < .5 ? copy.assembledAlt : copy.splitAlt)" :running="running" :loop="chosen === 'loop'"
         :separation="separation" @progress="progress = $event" @status="onStatus" />
       <template v-if="renderer === 'webgl'">
         <span class="orbit-hint" aria-hidden="true"><Orbit :size="15" />{{ words.drag }}</span>
