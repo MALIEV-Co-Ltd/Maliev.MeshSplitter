@@ -27,7 +27,7 @@
   </figure>
 </template>
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Orbit, RotateCcw } from '@lucide/vue'
 import SculptureViewport from './SculptureViewport.vue'
 const props = defineProps({ copy: { type: Object, required: true }, locale: { type: String, default: 'en' }, running: Boolean })
@@ -39,11 +39,19 @@ const translations = {
 const words = computed(() => translations[props.locale] || translations.en)
 const viewer = ref(null)
 const renderer = ref('loading')
-const chosen = ref(props.running ? 'loop' : 'split')
+const chosen = ref('loop')
+const hasPlayed = ref(props.running)
+watch(() => props.running, running => { if (running) hasPlayed.value = true })
 const separation = ref(props.running ? 0 : 1)
-const progress = ref(0)
+const progress = ref(props.running ? 0 : 100)
 const views = computed(() => renderer.value === 'fallback' ? ['assembled', 'split'] : ['loop', 'assembled', 'split'])
-const displayView = computed(() => chosen.value === 'manual' ? (separation.value === 0 ? 'assembled' : separation.value === 1 ? 'split' : 'manual') : chosen.value)
+const displayView = computed(() => {
+  if (chosen.value === 'loop' && !props.running && !hasPlayed.value) return 'split'
+  if (chosen.value !== 'manual') return chosen.value
+  if (separation.value === 0) return 'assembled'
+  if (separation.value === 1) return 'split'
+  return 'manual'
+})
 function select(view) {
   chosen.value = view
   if (view === 'loop') {

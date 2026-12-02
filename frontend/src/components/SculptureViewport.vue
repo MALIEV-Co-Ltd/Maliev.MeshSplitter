@@ -62,13 +62,23 @@ function paint(time) {
 function repaint() {
   if (scene && !frame && inView.value && documentActive.value && status.value === 'webgl') frame = requestAnimationFrame(paint)
 }
-function resize() {
+function sizeScene() {
   if (!scene) return
   const { width, height } = surface.value.getBoundingClientRect()
   if (width > 0 && height > 0) {
     scene.resize(Math.round(width), Math.round(height))
-    repaint()
   }
+}
+function resize() {
+  sizeScene()
+  repaint()
+}
+function showScene() {
+  sizeScene()
+  pose = props.loop && props.running ? poseAt(elapsed, props.phase) : { separation: props.separation, turn: 0 }
+  scene.render(pose.separation, pose.turn)
+  setStatus('webgl')
+  repaint()
 }
 async function load() {
   if (initializing || scene || disposed || status.value === 'fallback' || !inView.value || !documentActive.value) return
@@ -80,8 +90,7 @@ async function load() {
     if (disposed) { loadedScene.dispose(); return }
     scene = loadedScene
     poseAt = trefoilPose
-    setStatus('webgl')
-    resize()
+    showScene()
   } catch {
     if (!disposed) setStatus('fallback')
   } finally {
@@ -101,8 +110,7 @@ function onLost(event) {
 }
 function onRestore() {
   if (disposed || !scene) return
-  setStatus('webgl')
-  resize()
+  showScene()
 }
 function onDown(event) {
   if (!props.interactive || status.value !== 'webgl' || !event.isPrimary || event.button !== 0) return
