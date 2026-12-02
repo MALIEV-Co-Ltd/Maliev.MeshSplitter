@@ -7,7 +7,7 @@ COPY frontend ./
 ENV VITE_SHOPIFY_STORE_DOMAIN=shop.maliev.com
 ENV VITE_ASSET_BASE=/tools/mesh-splitter/
 RUN npm run build
-RUN node ./scripts/install-casework.mjs /app/casework
+RUN NODE_USE_ENV_PROXY=1 node ./scripts/install-casework.mjs /app/casework
 
 FROM node:26-bookworm-slim AS backend
 WORKDIR /app
