@@ -2206,7 +2206,7 @@ export async function exportStl(chunks, options = {}) {
 
 export async function exportPackage(chunks, buildVolume, options = {}) {
   const { exportable, failed } = await prepareExportChunks(chunks)
-  const zip = await createStlZip(exportable, { ...options, buildVolume, failedParts: failed })
+  const zip = await createStlZip(exportable, { ...options, failedParts: failed })
   const pdfData = await exportPdf(exportable, buildVolume, options)
   zip.file('mesh-splitter-assembly.pdf', pdfData)
   return zip.generateAsync({ type: 'blob' })
@@ -3149,7 +3149,6 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
       appUrl,
       qrImage,
       pageNumber,
-
     )
     addImageFrame(pdf, labeledAssemblyImage, PDF_PAGE.margin, 58, 162, 96, T.assemblyWithLabels)
     addPartsTable(pdf, chunks, 168)
@@ -3166,7 +3165,6 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-
       )
       addImageFrame(pdf, inContext, PDF_PAGE.margin, 58, 77, 74, T.partInContext)
       addImageFrame(pdf, isolated, 109, 58, 77, 74, T.partIsolated)
@@ -3194,7 +3192,6 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-
       )
 
       addImageFrame(pdf, isolated, PDF_PAGE.margin, 58, 77, 74, T.keyIsolatedCaption)
@@ -3217,7 +3214,6 @@ export async function exportPdf(chunks, buildVolume, options = {}) {
         appUrl,
         qrImage,
         pageNumber,
-
       )
 
       const usesKeys = keyChunks.length > 0

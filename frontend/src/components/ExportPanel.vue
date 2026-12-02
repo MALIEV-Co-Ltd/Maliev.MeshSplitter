@@ -4,7 +4,7 @@
     <button
       type="button"
       class="export-btn"
-      :disabled="!hasChunks || loading"
+      :disabled="!hasChunks || loading || busy"
       @click="$emit('export-package')"
     >
       <span class="export-btn__main">
@@ -22,6 +22,7 @@ import { Download as DownloadIcon, Loader2 as Loader2Icon } from '@lucide/vue'
 defineProps({
   hasChunks: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
+  busy: { type: Boolean, default: false },
   error: { type: String, default: '' },
   labels: {
     type: Object,

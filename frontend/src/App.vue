@@ -10,7 +10,7 @@
     @toggle-locale="toggleLocale"
     @toggle-theme="toggleTheme"
   />
-  <main v-else class="app-shell" :lang="locale" :class="{ 'motion-on': running }">
+  <main v-else class="app-shell" :lang="locale" :data-preserve-workspace="meshInfo || loading ? '' : undefined" :class="{ 'motion-on': running }">
     <header class="app-header">
       <a class="app-logo app-logo-link" :href="storeHomeUrl" aria-label="Go to MALIEV shop">
         <img :src="logoUrl" alt="MALIEV" />
@@ -157,7 +157,8 @@
               :color-boundary-available="meshInfo?.hasColor" :boundary-candidates="boundaryCandidates" :selected-boundary-id="selectedBoundaryId" @analyze-boundaries="onAnalyzeBoundaries" @select-boundary="selectBoundary" @split="onSplit" />
           <ExportPanel data-guide="export"
             :has-chunks="chunks.length > 0 && canSplitMesh"
-            :loading="loading || exportingPackage || reapplyingConnectors || splitting"
+            :loading="exportingPackage"
+            :busy="loading || reapplyingConnectors || splitting"
             :error="exportError"
             :labels="uiCopy.exportPanel"
             @export-package="onExportPackage"
@@ -170,7 +171,8 @@
       v-if="isMobile"
       :can-split="canSplitMesh && (splitMode !== 'plane' || planeReady)"
       :has-chunks="chunks.length > 0 && canSplitMesh"
-      :loading="loading || exportingPackage || splitting || reapplyingConnectors"
+      :loading="loading || splitting || reapplyingConnectors"
+      :exporting="exportingPackage"
       :progress-label="progressLabel"
       :error="exportError"
       :labels="splitMode === 'plane' ? { ...uiCopy.mobileActionBar, splitMesh: uiCopy.splitConfig.plane.cut } : uiCopy.mobileActionBar"
@@ -305,7 +307,8 @@ const threePreviewRef = ref(null)
 const boundaryHoles = computed(() => problemEdges.value.filter(e => e.type !== 'nonManifold').length)
 const boundaryEdges = computed(() => problemEdges.value.filter(e => e.type !== 'nonManifold').reduce((sum, h) => sum + h.positions.length / 3, 0))
 const nonManifoldEdgeCount = computed(() => problemEdges.value.filter(e => e.type === 'nonManifold').length)
-const exportError = ref('')
+const exportErrorKey = ref('')
+const exportError = computed(() => uiCopy.value.exportPanel[exportErrorKey.value] || '')
 const exportingPackage = ref(false)
 const scaleInput = ref(1)
 const selectedChunkIndex = ref(null)
@@ -475,11 +478,11 @@ const appTranslations = {
       downloadPackage: 'Download package (STL + PDF ZIP)',
       failed: 'Couldn’t create the package. Your split is still available. Try exporting again.',
       noPrintableParts: 'These parts could not be repaired for printing. Repair the source mesh and split it again.',
-
     },
     mobileActionBar: {
       splitMesh: 'Split',
       export: 'Export',
+      preparing: 'Preparing package…',
       working: 'Working…',
     },
   },
@@ -622,11 +625,11 @@ const appTranslations = {
       downloadPackage: 'ดาวน์โหลดแพ็กเกจ (STL + PDF ZIP)',
       failed: 'สร้างแพ็กเกจไม่สำเร็จ ชิ้นส่วนที่แบ่งไว้ยังอยู่ กรุณาลองส่งออกอีกครั้ง',
       noPrintableParts: 'ซ่อมชิ้นส่วนให้พร้อมพิมพ์ไม่ได้ กรุณาซ่อมโมเดลต้นฉบับแล้วแบ่งชิ้นส่วนอีกครั้ง',
-
     },
     mobileActionBar: {
       splitMesh: 'แยก',
       export: 'ส่งออก',
+      preparing: 'กำลังเตรียมแพ็กเกจ…',
       working: 'กำลังทำงาน…',
     },
   },
@@ -751,13 +754,13 @@ watch(buildVolume, (bv) => {
 async function onUpload(files) {
   // If a file is dropped while a sample is opening, the user's upload wins.
   if (pendingGuideImport) await pendingGuideImport.catch(() => {})
-  exportError.value = ''
+  exportErrorKey.value = ''
   selectedChunkIndex.value = null
   await loadMesh(Array.isArray(files) ? files : [files])
 }
 
 function onScaleApply(value) {
-  exportError.value = ''
+  exportErrorKey.value = ''
   setScaleFactor(value)
 }
 
@@ -771,7 +774,7 @@ async function onAnalyzeBoundaries(mode) {
 
 async function onSplit(volume, gridDivisions, connectorConfig, splitOptions = { mode: 'build-volume' }) {
   if (splitting.value || loading.value || reapplyingConnectors.value || exportingPackage.value) return
-  exportError.value = ''
+  exportErrorKey.value = ''
   splitting.value = true
   await new Promise(r => setTimeout(r, 0))
   try {
@@ -807,7 +810,7 @@ async function undoLastCut() {
   if (splitting.value || exportingPackage.value) return
   const saved = undoPlaneCut()
   if (!saved) return
-  exportError.value = ''
+  exportErrorKey.value = ''
   selectPlaneTarget(saved.target)
   centerPlane()
   await nextTick()
@@ -849,13 +852,12 @@ function formatWhole(value) {
 async function onExportPackage() {
   if (!chunks.value.length || !canSplitMesh.value || loading.value || splitting.value || reapplyingConnectors.value || exportingPackage.value) return
   exportingPackage.value = true
-  exportError.value = ''
+  exportErrorKey.value = ''
   try {
     const { blob, filename } = await buildExportPackage({ locale: locale.value })
     saveBlob(blob, filename)
   } catch (failure) {
-    const copy = uiCopy.value.exportPanel
-    exportError.value = failure.code === 'NO_EXPORTABLE_PARTS' ? copy.noPrintableParts : copy.failed
+    exportErrorKey.value = failure.code === 'NO_EXPORTABLE_PARTS' ? 'noPrintableParts' : 'failed'
   } finally {
     exportingPackage.value = false
   }

@@ -65,6 +65,7 @@ test('a guest exports and recuts a desktop model without contacting the credit s
   await expect(page.locator('.canvas-inspector')).toContainText('test-cube.stl', { timeout: 20000 })
   await page.getByText('Cut plane', { exact: true }).click()
   const cut = page.getByRole('button', { name: 'Cut with plane', exact: true })
+  expect(accountRequests).toEqual([])
   const download = page.getByRole('button', { name: /Download package/ })
   await cut.click()
   await expect(page.locator('.parts-panel')).toContainText('2 total', { timeout: 20000 })

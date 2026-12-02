@@ -670,7 +670,7 @@ export function useMeshProcessor(options = {}) {
         sourceFilename,
         locale: options.locale,
       })
-      const filename = sourceFilename?.replace(/\.(stl|3mf|obj)$/i, '') || 'mesh-split'
+      const filename = sourceFilename?.replace(/\.stl$/i, '') || 'mesh-split'
       return { blob, filename: `${filename}-mesh-splitter-package.zip` }
     } catch (e) {
       error.value = e.message

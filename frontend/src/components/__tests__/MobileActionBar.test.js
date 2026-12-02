@@ -21,6 +21,16 @@ describe('MobileActionBar', () => {
     expect(wrapper.emitted('export-package')).toBeTruthy()
   })
 
+  it('reports an in-progress download on the export button and keeps both actions disabled', () => {
+    const wrapper = mount(MobileActionBar, { props: { canSplit: true, hasChunks: true, loading: true, exporting: true } })
+    const split = wrapper.get('[data-testid="bar-split"]')
+    const download = wrapper.get('[data-testid="bar-export"]')
+    expect(split.text()).toBe('Split')
+    expect(split.element.disabled).toBe(true)
+    expect(download.text()).toBe('Preparing package…')
+    expect(download.element.disabled).toBe(true)
+  })
+
   it('shows a failed download at the action bar', () => {
     const wrapper = mount(MobileActionBar, { props: { hasChunks: true, error: 'Could not create the package' } })
     expect(wrapper.get('[role="alert"]').text()).toBe('Could not create the package')

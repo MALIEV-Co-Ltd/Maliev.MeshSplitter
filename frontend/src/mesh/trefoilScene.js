@@ -1,5 +1,5 @@
 import {
-  AmbientLight, CanvasTexture, DirectionalLight, Group, HemisphereLight, DoubleSide, PMREMGenerator,
+  ACESFilmicToneMapping, AmbientLight, CanvasTexture, DirectionalLight, Group, HemisphereLight, DoubleSide, PMREMGenerator,
   Mesh, OrthographicCamera, PCFShadowMap, PlaneGeometry, Scene, ShadowMaterial,
   Vector3, WebGLRenderer, MeshBasicMaterial,
 } from 'three'
@@ -43,6 +43,7 @@ export async function createTrefoilScene(canvas, phase) {
   const hero = phase === 'hero'
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
   renderer.setClearColor(0, 0)
+  renderer.toneMapping = ACESFilmicToneMapping
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, hero ? 1.65 : 1.15))
   renderer.shadowMap.enabled = hero
   renderer.shadowMap.type = PCFShadowMap
@@ -68,7 +69,7 @@ export async function createTrefoilScene(canvas, phase) {
     const generator = new PMREMGenerator(renderer)
     environment = generator.fromScene(room, 0.045, 0.1, 40, { size: 64 })
     scene.environment = environment.texture
-    scene.environmentIntensity = 0.62
+    scene.environmentIntensity = 0.45
     room.dispose()
     generator.dispose()
   }
@@ -92,7 +93,7 @@ export async function createTrefoilScene(canvas, phase) {
   key.shadow.radius = 3
 
   const plane = new PlaneGeometry(1, 1)
-  const shadowMaterial = new ShadowMaterial({ opacity: 0.027, depthWrite: false })
+  const shadowMaterial = new ShadowMaterial({ opacity: 0.014, depthWrite: false })
   const floor = new Mesh(plane, shadowMaterial)
   floor.rotation.x = -Math.PI / 2
   floor.scale.setScalar(12)
@@ -133,8 +134,8 @@ export async function createTrefoilScene(canvas, phase) {
   const target = new Vector3(0, -0.015, 0)
   function resize(width, height) {
     const aspect = width / height
-    const h = Math.max(hero ? 1.32 : 1.18, 1.54 / aspect)
-    Object.assign(camera, { left: -h * aspect, right: h * aspect, top: h, bottom: -h })
+    const h = Math.max(1.39, 1.60 / aspect)
+    Object.assign(camera, { left: -h * aspect, right: h * aspect, top: h * 1.13, bottom: -h * 0.87 })
     camera.updateProjectionMatrix()
     renderer.setSize(width, height, false)
   }
