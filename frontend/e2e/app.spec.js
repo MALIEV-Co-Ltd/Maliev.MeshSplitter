@@ -249,7 +249,7 @@ test.describe('public presentation', () => {
     const sample = page.getByRole('group', { name: 'Model view' })
     const assembled = sample.getByRole('button', { name: 'Assembled' })
     const split = sample.getByRole('button', { name: 'Split parts' })
-    await expect(split).toHaveAttribute('aria-pressed', 'true')
+    await expect(sample.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true')
     await assembled.click()
     await expect(assembled).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-assembled/)
@@ -277,6 +277,32 @@ test.describe('public presentation', () => {
       'https://shop.maliev.com/customer_authentication/login?return_to=%2Ftools%2Fmesh-splitter%2Fapp',
     )
     await expect(page.getByRole('link', { name: 'Launch MeshSplitter' }).first()).toHaveAttribute('href', '/tools/mesh-splitter/app')
+  })
+
+  test('motion pauses across the page and workspace, and resumes on request', async ({ page }) => {
+    await page.goto('/tools/mesh-splitter')
+    const film = page.locator('.sample-stage video')
+    await expect.poll(() => film.evaluate(el => el.currentTime)).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Pause animation' }).click()
+    await expect.poll(() => film.evaluate(el => el.paused)).toBe(true)
+    const strip = page.locator('.motion-study').first()
+    await strip.scrollIntoViewIfNeeded()
+    await expect(strip.locator('.slice-upper')).toHaveCSS('animation-play-state', 'paused')
+    await page.getByRole('link', { name: 'Launch MeshSplitter' }).first().click()
+    await expect(page.locator('.empty-study')).toBeVisible()
+    await page.getByRole('button', { name: 'Play animation' }).click()
+    await expect(page.locator('.empty-study .slice-upper')).toHaveCSS('animation-play-state', 'running')
+    await uploadTestStl(page)
+    await expect(page.locator('.empty-study')).toHaveCount(0)
+  })
+
+  test('reduced motion opens with a static split view and readable sections', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/tools/mesh-splitter')
+    await expect(page.locator('.sample-image')).toHaveAttribute('src', /trefoil-split/)
+    await expect(page.getByRole('button', { name: 'Split parts' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('heading', { name: 'Export credits' })).toBeVisible()
+    await expect(page.locator('.motion-study .slice-upper').first()).toHaveCSS('animation-play-state', 'paused')
   })
 
   test('renders Thai landing copy when requested', async ({ page }) => {

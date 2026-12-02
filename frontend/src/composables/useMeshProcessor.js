@@ -23,11 +23,7 @@ import { runBoundaryAnalysis } from '../mesh/boundaryAnalysisClient'
 import { splitMeshAtBoundary } from '../mesh/boundarySplit'
 import { sizeAlignmentPlug } from '../mesh/alignmentSizing'
 
-const COLORS = [
-  0xe74c3c, 0x3498db, 0x2ecc71, 0xf39c12, 0x9b59b6,
-  0x1abc9c, 0xe67e22, 0x34495e, 0xe91e63, 0x00bcd4,
-  0x8bc34a, 0xff5722, 0x607d8b, 0x795548, 0x9c27b0,
-]
+import { PART_COLORS as COLORS } from '../mesh/partColors'
 
 export function useMeshProcessor(options = {}) {
   const previewTargetFaces = Math.max(12, Number(options.previewTargetFaces || 1_000_000))

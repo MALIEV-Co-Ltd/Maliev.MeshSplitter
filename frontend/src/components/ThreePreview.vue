@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { calculatePerspectiveFitDistance } from '../mesh/cameraFit'
 import { createCadSurfaceMaterial } from '../mesh/cadMaterial'
 import { resolvePreviewPixelRatio } from '../mesh/previewGeometry'
+import { PART_COLORS as COLORS } from '../mesh/partColors'
 import { calculateSafeZone } from '../mesh/splitPlanning'
 
 const props = defineProps({
@@ -59,7 +60,6 @@ const CONNECTOR_MARKER_COLORS = {
   mortise: 0xff6b35,
   key: 0xffd700,
 }
-const COLORS = [0xe74c3c, 0x3498db, 0x2ecc71, 0xf39c12, 0x9b59b6, 0x1abc9c, 0xe67e22, 0x34495e]
 
 function sceneBackground() {
   return props.isDark ? 0x161b26 : 0xffffff

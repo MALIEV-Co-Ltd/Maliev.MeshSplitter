@@ -10,11 +10,13 @@
     :launch-url="launchUrl"
     :sign-in-url="signInUrl"
     :locale="locale"
+    :running="running"
+    @toggle-motion="toggleMotion"
     :is-dark="isDark"
     @toggle-locale="toggleLocale"
     @toggle-theme="toggleTheme"
   />
-  <main v-else class="app-shell">
+  <main v-else class="app-shell" :lang="locale" :class="{ 'motion-on': running }">
     <header class="app-header">
       <a class="app-logo app-logo-link" :href="storeHomeUrl" aria-label="Go to MALIEV shop">
         <img :src="logoUrl" alt="MALIEV" />
@@ -40,6 +42,7 @@
           <CoinsIcon v-else :size="12" :stroke-width="1.75" class="coin-icon" />
           {{ creditChipText }}
         </button>
+        <MotionButton :running="running" :locale="locale" @toggle="toggleMotion" />
         <Button variant="ghost" size="icon-sm" :aria-label="uiCopy.toggleTheme" @click="toggleTheme">
           <SunIcon v-if="isDark" :size="16" :stroke-width="1.75" />
           <MoonIcon v-else :size="16" :stroke-width="1.75" />
@@ -80,7 +83,8 @@
             />
           </CardContent>
         </Card>
-        <CanvasUploadOverlay v-if="isMobile" :has-mesh="!!meshInfo" :labels="uiCopy.uploader" @upload="onUpload" />
+        <MotionStudy v-if="!meshInfo && !isMobile" class="empty-study" :running="running" />
+        <CanvasUploadOverlay v-if="isMobile" :has-mesh="!!meshInfo" :running="running" :labels="uiCopy.uploader" @upload="onUpload" />
         <div v-if="meshInfo && !isMobile" class="canvas-inspector" aria-label="Mesh details">
           <div class="canvas-inspector__head">
             <span>{{ uiCopy.meshDetails }}</span>
@@ -269,6 +273,9 @@ import NonManifoldErrorDialog from './components/NonManifoldErrorDialog.vue'
 import AccordionSection from './components/AccordionSection.vue'
 import MobileActionBar from './components/MobileActionBar.vue'
 import CanvasUploadOverlay from './components/CanvasUploadOverlay.vue'
+import { useSiteMotion } from './composables/useSiteMotion'
+import MotionStudy from './components/MotionStudy.vue'
+import MotionButton from './components/MotionButton.vue'
 import PublicLanding from './components/PublicLanding.vue'
 import { calculateAutoDivisions } from './mesh/splitPlanning'
 import { exportIdempotencyKey } from './lib/exportIdentity'
@@ -282,6 +289,7 @@ const appVersion = pkg.version
 // Mobile layout: a reactive breakpoint flag drives the accordion, the fixed
 // action bar, and which upload UI renders. Desktop is unaffected.
 const isMobile = useIsMobile()
+const { running, toggleMotion } = useSiteMotion()
 const openSection = ref(null)
 function toggleSection(name) {
   openSection.value = openSection.value === name ? null : name
