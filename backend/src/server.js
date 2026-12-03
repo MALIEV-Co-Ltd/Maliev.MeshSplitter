@@ -85,15 +85,14 @@ async function route(context) {
       response.writeHead(405, { Allow: 'GET, HEAD' })
       return response.end()
     }
-    if (requestPath === '/casework') {
-      // Relative redirects resolve against the storefront's active locale and proxy prefix.
-      // Shopify also appends signed backend parameters that must stay out of public URLs.
-      const language = url.searchParams.get('locale')
-      const localeQuery = ['th', 'en'].includes(language) ? `?locale=${language}` : ''
-      response.writeHead(308, { Location: `casework/${localeQuery}`, 'Cache-Control': 'no-store' })
-      return response.end()
+    if (['/casework', '/casework/', '/casework/index.html'].includes(requestPath)) {
+      // Let the browser navigate off-storefront using its public locale-prefixed URL.
+      // Shopify can follow HTTP redirects inside the app proxy.
+      const page = await readFile(new URL('./casework-redirect.html', import.meta.url))
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+      return response.end(page)
     }
-    const filename = requestPath.slice('/casework/'.length) || 'index.html'
+    const filename = requestPath.slice('/casework/'.length)
     return serveCasework(request, response, context.caseworkDistDir, filename)
   }
 

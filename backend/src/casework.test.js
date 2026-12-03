@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { createServer } from './server.js'
 
 describe('Casework storefront delivery', () => {
@@ -27,24 +28,44 @@ describe('Casework storefront delivery', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it.each(['/casework', '/tools/mesh-splitter/casework', '/th/tools/mesh-splitter/casework'])(
-    'opens the editor and relative versioned modules at %s', async mount => {
-      const response = await fetch(baseUrl + mount + '/')
-      expect(response.status).toBe(200)
-      expect(response.headers.get('content-type')).toContain('text/html')
-      expect(response.headers.get('cache-control')).toBe('no-store')
-      expect(await response.text()).toBe(shell)
-      const module = await fetch(new URL('./startup.js?v=36', response.url))
-      expect(module.headers.get('content-type')).toContain('javascript')
-      expect(await module.text()).toBe('export const ready = true')
-    },
-  )
+  it.each([
+    ['/casework', '/tools/mesh-splitter/casework', '/studio/'],
+    ['/casework/', '/th/tools/mesh-splitter/casework/', '/th/studio/'],
+    ['/casework/index.html', '/th/tools/mesh-splitter/casework/index.html?locale=en', '/studio/'],
+    ['/tools/mesh-splitter/casework/', '/tools/mesh-splitter/casework/?locale=th', '/th/studio/'],
+    ['/tools/mesh-splitter/casework/index.html', '/tools/mesh-splitter/casework/index.html', '/studio/'],
+    ['/th/tools/mesh-splitter/casework', '/th/tools/mesh-splitter/casework?locale=unknown', '/th/studio/'],
+  ])('opens the canonical editor for %s viewed as %s', async (upstreamPath, publicPath, studioPath) => {
+    // Shopify can strip the storefront locale and append private parameters before forwarding.
+    const signedQuery = '?path_prefix=%2Ftools%2Fmesh-splitter&shop=test.myshopify.com&logged_in_customer_id=123&signature=private'
+    const response = await fetch(baseUrl + upstreamPath + signedQuery, { redirect: 'manual' })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const html = await response.text()
+    expect(html).not.toMatch(/signature|test\.myshopify\.com|logged_in_customer_id|startup\.js/)
+    const publicUrl = new URL(publicPath, 'https://shop.maliev.com')
+    publicUrl.searchParams.set('tracking', 'private')
+    let destination
+    const location = { href: publicUrl.href, replace(url) { destination = url } }
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+    expect(script).toBeTruthy()
+    runInNewContext(script, { URL, location })
+    expect(destination).toBe('https://casework.maliev.com' + studioPath)
+    expect(html).toContain('href="https://casework.maliev.com/studio/"')
+    expect(html).toContain('href="https://casework.maliev.com/th/studio/"')
+  })
 
-  it('keeps slash redirects on the storefront, with the requested language', async () => {
-    const entry = baseUrl + '/th/tools/mesh-splitter/casework'
-    const redirect = await fetch(entry + '?locale=th&shop=test.myshopify.com&signature=example', { redirect: 'manual' })
-    expect(redirect.status).toBe(308)
-    expect(new URL(redirect.headers.get('location'), redirect.url).href).toBe(entry + '/?locale=th')
+  it('keeps entry method handling and versioned modules available', async () => {
+    const entry = baseUrl + '/tools/mesh-splitter/casework/'
+    const head = await fetch(entry, { method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(await head.text()).toBe('')
+    const post = await fetch(entry, { method: 'POST' })
+    expect(post.status).toBe(405)
+    const module = await fetch(new URL('./startup.js?v=36', entry))
+    expect(module.headers.get('content-type')).toContain('javascript')
+    expect(await module.text()).toBe('export const ready = true')
   })
 
   it('serves WASM bytes, styles and logo with their browser MIME types', async () => {

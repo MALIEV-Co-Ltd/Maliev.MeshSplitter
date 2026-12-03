@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>CASEWORK Studio | MALIEV</title>
+  <script>
+    const storefront = new URL(location.href)
+    const locale = storefront.searchParams.get('locale')?.toLowerCase()
+    const thai = locale === 'th' || (locale !== 'en' && /^\/th(?:\/|$)/i.test(storefront.pathname))
+    location.replace(thai ? 'https://casework.maliev.com/th/studio/' : 'https://casework.maliev.com/studio/')
+  </script>
+</head>
+<body>
+  <p><a href="https://casework.maliev.com/studio/">Open CASEWORK Studio in English</a></p>
+  <p lang="th"><a href="https://casework.maliev.com/th/studio/">เปิด CASEWORK Studio ภาษาไทย</a></p>
+</body>
+</html>
