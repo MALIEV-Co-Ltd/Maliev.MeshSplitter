@@ -54,26 +54,15 @@ The included `Dockerfile` builds the frontend and runs the app as a single
 web service suitable for Render, Fly.io, Railway, or any container host with
 Postgres.
 
-### Casework runtime
+### Casework storefront links
 
-The existing Shopify proxy also serves the public Casework editor at
-`/tools/mesh-splitter/casework/` and `/th/tools/mesh-splitter/casework/`.
-The Docker build installs a release from Shopify Files and verifies its SHA-256
-and Git commit. The final image serves these files from its own filesystem.
+The historical `/tools/mesh-splitter/casework/` and `/th/tools/mesh-splitter/casework/`
+entry points open the [English editor](https://casework.maliev.com/studio/) and the
+[Thai editor](https://casework.maliev.com/th/studio/). An explicit `?locale=en`
+or `?locale=th` takes precedence over the storefront path.
 
-To update the runtime, use an approved commit in the private Casework checkout.
-Review the files in its tracked `dist/` directory, then create the release.
-
-```sh
-revision=$(git rev-parse HEAD)
-git ls-tree -r "$revision" -- dist
-git archive --format=zip -9 --output="casework-runtime-$revision.zip" "$revision" -- dist
-sha256sum "casework-runtime-$revision.zip"
-```
-
-Upload that ZIP to Shopify Files with its versioned filename. Update the CDN URL,
-source commit and SHA-256 in `frontend/scripts/casework-release.json`. The PR
-build validates the release. For a local server install, run
+The Docker build still installs the pinned, verified Casework release so already-open
+storefront tabs can finish loading their versioned modules and assets. For a local server install, run
 `node frontend/scripts/install-casework.mjs ./casework` from the host repository
 after installing the frontend dependencies. Use a new destination directory for each release.
 
